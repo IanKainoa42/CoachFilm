@@ -37,12 +37,14 @@ A 10-second `sample.mp4` test pattern is bundled in `CoachFilm/Resources/sample.
 | `PencilCanvasView.swift` | `PKCanvasView` wrapper, transparent, tool switching |
 | `ToolPaletteView.swift` | Pen / highlighter / red / eraser / clear, draw-mode toggle |
 | `TransportControlsView.swift` | Frame back, play/pause, frame forward, scrubber |
+| `VideoImport.swift` | `Transferable` for PhotosPicker + temp-copy helper for `.fileImporter` |
 
 ## Notes
 
-- No `Info.plist` privacy keys required — playback uses bundled assets only.
+- No `Info.plist` privacy keys required — `PhotosPicker` (iOS 16+) is out-of-process and `.fileImporter` uses the system document picker.
 - `VideoPlayerView` sets `isUserInteractionEnabled = false` so taps fall through to the canvas.
 - The draw-mode toggle (top-left of the palette) controls `allowsHitTesting` on the canvas — turn it off to scrub through controls without leaving stray strokes.
+- Imported videos are copied into the app's temp dir before playback so security-scoped Files URLs don't expire mid-playback. The bundled `sample.mp4` is still selectable from the source menu as a fallback.
 
 ## Test checklist
 
@@ -56,6 +58,10 @@ A 10-second `sample.mp4` test pattern is bundled in `CoachFilm/Resources/sample.
 - [ ] Clear button wipes the canvas
 - [ ] Toggling draw-mode off allows the scrubber and buttons to receive touches without inking
 - [ ] On a real iPad with Apple Pencil, Pencil input draws and finger input still works (`drawingPolicy = .anyInput`)
+- [ ] Top-left tray menu → **Photos** picks a video from the photo library and starts playing it
+- [ ] Top-left tray menu → **Files** picks a video from iCloud Drive / on-device Files and starts playing it
+- [ ] Top-left tray menu → **Sample** restores the bundled test video
+- [ ] Loading a new video resets the canvas and the scrubber to 0
 
 ## Next steps (post-MVP)
 
@@ -63,6 +69,5 @@ A 10-second `sample.mp4` test pattern is bundled in `CoachFilm/Resources/sample.
 2. **Snapshot export** — render `AVPlayerLayer` + canvas to a PNG for sharing to athletes.
 3. **Variable-speed playback** — 0.25× / 0.5× / 1× / 2× via `player.rate`.
 4. **A/B clip comparison** — split-screen two players for before/after.
-5. **File picker** — replace the bundled `sample.mp4` with a `Files`/Photos import.
-6. **Telestrator presets** — arrows, angle measurement, freeze-frame stamps.
-7. **Session save** — bundle video + annotations + notes into a shareable package.
+5. **Telestrator presets** — arrows, angle measurement, freeze-frame stamps.
+6. **Session save** — bundle video + annotations + notes into a shareable package.

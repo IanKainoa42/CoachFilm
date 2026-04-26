@@ -34,8 +34,14 @@ final class PlayerViewModel: ObservableObject {
             print("[PlayerViewModel] sample.mp4 not found in bundle")
             return
         }
+        loadVideo(url: url)
+    }
+
+    func loadVideo(url: URL) {
         let item = AVPlayerItem(url: url)
         observeItem(item)
+        currentTime = 0
+        duration = 0
         player.replaceCurrentItem(with: item)
     }
 

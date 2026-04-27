@@ -2,9 +2,11 @@ import SwiftUI
 import UIKit
 
 struct ShapeCanvasView: UIViewRepresentable {
-    @Binding var shapes: [ShapeAnnotation]
+    var displayShapes: [ShapeAnnotation]
     var activeTool: ShapeTool?
     var color: UIColor
+    var onBeganInput: () -> Void = {}
+    var onCommit: (ShapeAnnotation) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -13,7 +15,7 @@ struct ShapeCanvasView: UIViewRepresentable {
         view.delegate = context.coordinator
         view.color = color
         view.activeTool = activeTool
-        view.shapes = shapes
+        view.shapes = displayShapes
         return view
     }
 
@@ -22,7 +24,7 @@ struct ShapeCanvasView: UIViewRepresentable {
         view.color = color
         let toolChanged = view.activeTool != activeTool
         view.activeTool = activeTool
-        view.shapes = shapes
+        view.shapes = displayShapes
         if toolChanged { view.discardPending() }
         view.setNeedsDisplay()
     }
@@ -31,13 +33,18 @@ struct ShapeCanvasView: UIViewRepresentable {
         var parent: ShapeCanvasView
         init(_ parent: ShapeCanvasView) { self.parent = parent }
 
+        func didBeginInput() {
+            parent.onBeganInput()
+        }
+
         func didCommit(_ shape: ShapeAnnotation) {
-            parent.shapes.append(shape)
+            parent.onCommit(shape)
         }
     }
 }
 
 protocol ShapeCanvasDelegate: AnyObject {
+    func didBeginInput()
     func didCommit(_ shape: ShapeAnnotation)
 }
 
@@ -81,6 +88,7 @@ final class ShapeCanvas: UIView {
         let p = t.location(in: self)
         dragStart = p
         dragCurrent = p
+        delegate?.didBeginInput()
         setNeedsDisplay()
     }
 

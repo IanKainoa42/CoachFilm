@@ -6,12 +6,20 @@ import UniformTypeIdentifiers
 struct FilmRoomView: View {
     @StateObject private var player = PlayerViewModel()
     @StateObject private var settings = GestureSettings()
+    @StateObject private var annotations = AnnotationStore()
+
     @State private var canvas = PKCanvasView()
     @State private var selectedTool: DrawingTool = .yellowPen
     @State private var lastTool: DrawingTool = .yellowPen
     @State private var lastInkColor: UIColor = .systemYellow
     @State private var isDrawingEnabled: Bool = true
-    @State private var shapes: [ShapeAnnotation] = []
+
+    @State private var activeAnnotationID: UUID? = nil
+    @State private var displayShapes: [ShapeAnnotation] = []
+    /// Time at which the user's current input session started — locks the
+    /// active annotation to that moment so a stroke can't be split across two
+    /// annotations if the playhead moves while the user is mid-stroke.
+    @State private var inputStartTime: Double? = nil
 
     @State private var pickerItem: PhotosPickerItem?
     @State private var showPhotosPicker = false
@@ -42,14 +50,22 @@ struct FilmRoomView: View {
                     onPencilDoubleTap: { handle(settings.doubleTapAction) },
                     onPencilSqueeze:   { handle(settings.squeezeAction) },
                     onTwoFingerTap:    { player.togglePlayPause() },
-                    onTwoFingerSwipeUp: { clearCanvas() }
+                    onTwoFingerSwipeUp: { clearActiveAnnotation() },
+                    onUserBeganDrawing: { beginInputSession() },
+                    onUserEndedDrawing: { drawing in
+                        commitDrawing(drawing)
+                    }
                 )
                 .ignoresSafeArea()
 
                 ShapeCanvasView(
-                    shapes: $shapes,
+                    displayShapes: displayShapes,
                     activeTool: activeShapeTool,
-                    color: lastInkColor
+                    color: lastInkColor,
+                    onBeganInput: { beginInputSession() },
+                    onCommit: { shape in
+                        commitShape(shape)
+                    }
                 )
                 .ignoresSafeArea()
             }
@@ -62,7 +78,7 @@ struct FilmRoomView: View {
                     ToolPaletteView(
                         selectedTool: $selectedTool,
                         isDrawingEnabled: $isDrawingEnabled,
-                        onClear: clearCanvas
+                        onClear: clearActiveAnnotation
                     )
                     Spacer()
                     settingsButton
@@ -72,7 +88,7 @@ struct FilmRoomView: View {
 
                 Spacer()
 
-                TransportControlsView(viewModel: player)
+                TransportControlsView(viewModel: player, annotations: annotations)
                     .padding(.horizontal, 24)
                     .padding(.bottom, 18)
             }
@@ -80,10 +96,18 @@ struct FilmRoomView: View {
         .onAppear {
             player.loadSampleVideo()
         }
+        .onChange(of: player.currentTime) { _, time in
+            if inputStartTime != nil { return }
+            refreshActiveAnnotation(at: time)
+        }
+        .onChange(of: annotations.annotations) { _, _ in
+            if inputStartTime != nil { return }
+            refreshActiveAnnotation(at: player.currentTime)
+        }
+        .onChange(of: activeAnnotationID) { _, newID in
+            loadIntoCanvas(annotationID: newID)
+        }
         .onChange(of: selectedTool) { oldValue, newValue in
-            // Track previous non-eraser, non-shape tool so toggleEraser/lastTool
-            // can flip back to a real pen, and remember the last ink color so
-            // shape tools have a color to render with.
             if oldValue != newValue && oldValue != .eraser && !oldValue.isShape {
                 lastTool = oldValue
             }
@@ -135,7 +159,10 @@ struct FilmRoomView: View {
             Divider()
             Button {
                 player.loadSampleVideo()
-                clearCanvas()
+                annotations.clearAll()
+                activeAnnotationID = nil
+                displayShapes = []
+                canvas.drawing = PKDrawing()
             } label: {
                 Label("Sample", systemImage: "film")
             }
@@ -163,10 +190,89 @@ struct FilmRoomView: View {
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.1), lineWidth: 1))
     }
 
-    private func clearCanvas() {
-        canvas.drawing = PKDrawing()
-        shapes = []
+    // MARK: - Annotation flow
+
+    private func refreshActiveAnnotation(at time: Double) {
+        let id = annotations.annotationID(at: time)
+        if id != activeAnnotationID {
+            activeAnnotationID = id
+        }
     }
+
+    private func loadIntoCanvas(annotationID: UUID?) {
+        if let id = annotationID, let ann = annotations.annotation(id: id) {
+            canvas.drawing = ann.drawing
+            displayShapes = ann.shapes
+        } else {
+            canvas.drawing = PKDrawing()
+            displayShapes = []
+        }
+    }
+
+    private func beginInputSession() {
+        let time = player.currentTime
+        inputStartTime = time
+        // Make sure we have a target annotation. If one already covers `time`,
+        // edit it. Otherwise create a fresh one anchored at the current frame.
+        if let id = annotations.annotationID(at: time) {
+            if id != activeAnnotationID { activeAnnotationID = id }
+        } else {
+            let id = annotations.create(at: time, maxTime: max(player.duration, time + 1))
+            activeAnnotationID = id
+            // Don't reload the canvas — the user is mid-input. The new
+            // annotation is empty, and our in-progress stroke will populate it.
+        }
+    }
+
+    private func commitDrawing(_ drawing: PKDrawing) {
+        let time = inputStartTime ?? player.currentTime
+        let id: UUID
+        if let existing = activeAnnotationID, annotations.annotation(id: existing) != nil {
+            id = existing
+        } else if let foundID = annotations.annotationID(at: time) {
+            id = foundID
+        } else {
+            id = annotations.create(at: time, maxTime: max(player.duration, time + 1))
+            activeAnnotationID = id
+        }
+        annotations.updateDrawing(for: id, drawing: drawing)
+        annotations.deleteIfEmpty(id: id)
+        inputStartTime = nil
+        // After the lock is released, re-evaluate active annotation against
+        // current playhead — if the user kept playing, we may need to swap.
+        refreshActiveAnnotation(at: player.currentTime)
+    }
+
+    private func commitShape(_ shape: ShapeAnnotation) {
+        let time = inputStartTime ?? player.currentTime
+        let id: UUID
+        if let existing = activeAnnotationID, annotations.annotation(id: existing) != nil {
+            id = existing
+        } else if let foundID = annotations.annotationID(at: time) {
+            id = foundID
+        } else {
+            id = annotations.create(at: time, maxTime: max(player.duration, time + 1))
+            activeAnnotationID = id
+        }
+        annotations.appendShape(for: id, shape: shape)
+        // Keep our local display in sync without waiting for a re-load.
+        if let updated = annotations.annotation(id: id) {
+            displayShapes = updated.shapes
+        }
+        inputStartTime = nil
+        refreshActiveAnnotation(at: player.currentTime)
+    }
+
+    private func clearActiveAnnotation() {
+        if let id = activeAnnotationID {
+            annotations.delete(id: id)
+            activeAnnotationID = nil
+        }
+        canvas.drawing = PKDrawing()
+        displayShapes = []
+    }
+
+    // MARK: - Pencil / gesture action handler
 
     private func handle(_ action: PencilActionType) {
         switch action {
@@ -184,13 +290,19 @@ struct FilmRoomView: View {
             selectedTool = lastTool
             lastTool = current
         case .undo:
-            if !shapes.isEmpty {
-                shapes.removeLast()
+            if let id = activeAnnotationID,
+               var ann = annotations.annotation(id: id),
+               !ann.shapes.isEmpty {
+                ann.shapes.removeLast()
+                annotations.setShapes(for: id, shapes: ann.shapes)
+                if let refreshed = annotations.annotation(id: id) {
+                    displayShapes = refreshed.shapes
+                }
             } else {
                 canvas.undoManager?.undo()
             }
         case .clear:
-            clearCanvas()
+            clearActiveAnnotation()
         case .playPause:
             player.togglePlayPause()
         case .stepForward:
@@ -204,6 +316,8 @@ struct FilmRoomView: View {
         }
     }
 
+    // MARK: - Video import
+
     private func loadFromPhotos(_ item: PhotosPickerItem) async {
         defer { Task { @MainActor in pickerItem = nil } }
         do {
@@ -213,7 +327,7 @@ struct FilmRoomView: View {
             }
             await MainActor.run {
                 player.loadVideo(url: video.url)
-                clearCanvas()
+                resetForNewVideo()
             }
         } catch {
             await MainActor.run { importError = error.localizedDescription }
@@ -226,13 +340,20 @@ struct FilmRoomView: View {
             do {
                 let local = try VideoImport.copyToTemp(url)
                 player.loadVideo(url: local)
-                clearCanvas()
+                resetForNewVideo()
             } catch {
                 importError = error.localizedDescription
             }
         case .failure(let error):
             importError = error.localizedDescription
         }
+    }
+
+    private func resetForNewVideo() {
+        annotations.clearAll()
+        activeAnnotationID = nil
+        displayShapes = []
+        canvas.drawing = PKDrawing()
     }
 }
 

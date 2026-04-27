@@ -2,9 +2,10 @@ import SwiftUI
 
 struct TransportControlsView: View {
     @ObservedObject var viewModel: PlayerViewModel
+    @ObservedObject var annotations: AnnotationStore
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             HStack(spacing: 12) {
                 Text(timeString(viewModel.currentTime))
                     .font(.caption.monospacedDigit())
@@ -17,6 +18,16 @@ struct TransportControlsView: View {
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.white.opacity(0.85))
                     .frame(width: 56, alignment: .trailing)
+            }
+
+            HStack(spacing: 12) {
+                Color.clear.frame(width: 56, height: 1)
+                AnnotationTimelineView(
+                    store: annotations,
+                    duration: max(viewModel.duration, 0.1),
+                    currentTime: viewModel.currentTime
+                )
+                Color.clear.frame(width: 56, height: 1)
             }
 
             HStack(spacing: 28) {

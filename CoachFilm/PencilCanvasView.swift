@@ -57,6 +57,8 @@ struct PencilCanvasView: UIViewRepresentable {
     var onPencilSqueeze: () -> Void = {}
     var onTwoFingerTap: () -> Void = {}
     var onTwoFingerSwipeUp: () -> Void = {}
+    var onUserBeganDrawing: () -> Void = {}
+    var onUserEndedDrawing: (PKDrawing) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -70,6 +72,8 @@ struct PencilCanvasView: UIViewRepresentable {
         canvas.isUserInteractionEnabled = isDrawingEnabled
         canvas.isMultipleTouchEnabled = true
         canvas.isScrollEnabled = false
+
+        canvas.delegate = context.coordinator
 
         // Apple Pencil: double-tap (Pencil 2+) and squeeze (Pencil Pro, iPadOS 17.5+).
         let pencilInteraction = UIPencilInteraction()
@@ -108,11 +112,21 @@ struct PencilCanvasView: UIViewRepresentable {
         uiView.isOpaque = false
     }
 
-    final class Coordinator: NSObject, UIPencilInteractionDelegate {
+    final class Coordinator: NSObject, UIPencilInteractionDelegate, PKCanvasViewDelegate {
         var parent: PencilCanvasView
 
         init(_ parent: PencilCanvasView) {
             self.parent = parent
+        }
+
+        // MARK: - PKCanvasViewDelegate
+
+        func canvasViewDidBeginUsingTool(_ canvasView: PKCanvasView) {
+            parent.onUserBeganDrawing()
+        }
+
+        func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) {
+            parent.onUserEndedDrawing(canvasView.drawing)
         }
 
         // Pencil 2: double-tap.

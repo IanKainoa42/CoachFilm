@@ -1,5 +1,6 @@
 import PencilKit
 import SwiftUI
+import UIKit
 
 enum DrawingTool {
     case yellowPen
@@ -26,19 +27,94 @@ struct PencilCanvasView: UIViewRepresentable {
     var tool: DrawingTool
     var isDrawingEnabled: Bool
 
+    var onPencilDoubleTap: () -> Void = {}
+    var onPencilSqueeze: () -> Void = {}
+    var onTwoFingerTap: () -> Void = {}
+    var onTwoFingerSwipeUp: () -> Void = {}
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+
     func makeUIView(context: Context) -> PKCanvasView {
         canvas.backgroundColor = .clear
         canvas.isOpaque = false
         canvas.drawingPolicy = .anyInput
         canvas.tool = tool.pkTool
         canvas.isUserInteractionEnabled = isDrawingEnabled
+        canvas.isMultipleTouchEnabled = true
+        canvas.isScrollEnabled = false
+
+        // Apple Pencil: double-tap (Pencil 2+) and squeeze (Pencil Pro, iPadOS 17.5+).
+        let pencilInteraction = UIPencilInteraction()
+        pencilInteraction.delegate = context.coordinator
+        canvas.addInteraction(pencilInteraction)
+
+        // Two-finger tap → play/pause. cancelsTouchesInView=false so a 1-finger
+        // stroke isn't aborted while this recognizer is just watching.
+        let twoFingerTap = UITapGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.handleTwoFingerTap)
+        )
+        twoFingerTap.numberOfTouchesRequired = 2
+        twoFingerTap.numberOfTapsRequired = 1
+        twoFingerTap.cancelsTouchesInView = false
+        canvas.addGestureRecognizer(twoFingerTap)
+
+        // Two-finger swipe up → clear canvas.
+        let twoFingerSwipeUp = UISwipeGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.handleTwoFingerSwipeUp)
+        )
+        twoFingerSwipeUp.direction = .up
+        twoFingerSwipeUp.numberOfTouchesRequired = 2
+        twoFingerSwipeUp.cancelsTouchesInView = false
+        canvas.addGestureRecognizer(twoFingerSwipeUp)
+
         return canvas
     }
 
     func updateUIView(_ uiView: PKCanvasView, context: Context) {
+        context.coordinator.parent = self
         uiView.tool = tool.pkTool
         uiView.isUserInteractionEnabled = isDrawingEnabled
         uiView.backgroundColor = .clear
         uiView.isOpaque = false
+    }
+
+    final class Coordinator: NSObject, UIPencilInteractionDelegate {
+        var parent: PencilCanvasView
+
+        init(_ parent: PencilCanvasView) {
+            self.parent = parent
+        }
+
+        // Pencil 2: double-tap.
+        func pencilInteractionDidTap(_ interaction: UIPencilInteraction) {
+            parent.onPencilDoubleTap()
+        }
+
+        // Pencil Pro: tap with extra info (iPadOS 17.5+). Replaces the legacy
+        // method when implemented.
+        @available(iOS 17.5, *)
+        func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveTap tap: UIPencilInteraction.Tap) {
+            parent.onPencilDoubleTap()
+        }
+
+        // Pencil Pro: squeeze (iPadOS 17.5+).
+        @available(iOS 17.5, *)
+        func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveSqueeze squeeze: UIPencilInteraction.Squeeze) {
+            if squeeze.phase == .ended {
+                parent.onPencilSqueeze()
+            }
+        }
+
+        @objc func handleTwoFingerTap() {
+            parent.onTwoFingerTap()
+        }
+
+        @objc func handleTwoFingerSwipeUp() {
+            parent.onTwoFingerSwipeUp()
+        }
     }
 }

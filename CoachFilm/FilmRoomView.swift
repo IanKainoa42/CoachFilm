@@ -105,6 +105,10 @@ struct FilmRoomView: View {
             refreshActiveAnnotation(at: player.currentTime)
         }
         .onChange(of: activeAnnotationID) { _, newID in
+            // Don't yank canvas.drawing out from under a mid-stroke gesture.
+            // After commitDrawing/commitShape clears inputStartTime, refresh
+            // is called explicitly.
+            if inputStartTime != nil { return }
             loadIntoCanvas(annotationID: newID)
         }
         .onChange(of: selectedTool) { oldValue, newValue in

@@ -3,9 +3,6 @@ import SwiftUI
 struct TransportControlsView: View {
     @ObservedObject var viewModel: PlayerViewModel
 
-    @State private var isScrubbing: Bool = false
-    @State private var scrubValue: Double = 0
-
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 12) {
@@ -14,23 +11,7 @@ struct TransportControlsView: View {
                     .foregroundStyle(.white.opacity(0.85))
                     .frame(width: 56, alignment: .leading)
 
-                Slider(
-                    value: Binding(
-                        get: { isScrubbing ? scrubValue : viewModel.currentTime },
-                        set: { scrubValue = $0 }
-                    ),
-                    in: 0...max(viewModel.duration, 0.001),
-                    onEditingChanged: { editing in
-                        if editing {
-                            isScrubbing = true
-                            scrubValue = viewModel.currentTime
-                        } else {
-                            viewModel.seek(to: scrubValue)
-                            isScrubbing = false
-                        }
-                    }
-                )
-                .tint(.white)
+                ScrubberView(viewModel: viewModel)
 
                 Text(timeString(viewModel.duration))
                     .font(.caption.monospacedDigit())

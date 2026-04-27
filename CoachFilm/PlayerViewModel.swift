@@ -7,6 +7,7 @@ final class PlayerViewModel: ObservableObject {
     @Published private(set) var isPlaying: Bool = false
     @Published var currentTime: Double = 0
     @Published private(set) var duration: Double = 0
+    @Published private(set) var isScrubbing: Bool = false
 
     let player: AVPlayer = AVPlayer()
 
@@ -14,6 +15,13 @@ final class PlayerViewModel: ObservableObject {
     private var statusObserver: NSKeyValueObservation?
     private var rateObserver: NSKeyValueObservation?
     private var endObserver: NSObjectProtocol?
+
+    // Cancel-pending-seeks state
+    private var isSeekInProgress: Bool = false
+    private var pendingTarget: CMTime?
+    private var pendingPrecise: Bool = false
+
+    private var wasPlayingBeforeScrub: Bool = false
 
     init() {
         addPeriodicTimeObserver()
@@ -57,13 +65,56 @@ final class PlayerViewModel: ObservableObject {
     }
 
     func seek(to seconds: Double) {
-        let clamped = max(0, min(seconds, duration))
-        let time = CMTime(seconds: clamped, preferredTimescale: 600)
-        player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+        seekSmoothly(to: seconds, precise: true)
+    }
+
+    /// Smooth seek using the cancel-pending-seeks pattern.
+    /// `precise == false` uses infinite tolerance (snappy preview during a drag).
+    /// `precise == true` snaps to the exact frame (use on drag end).
+    func seekSmoothly(to seconds: Double, precise: Bool) {
+        let clamped = max(0, min(seconds, max(duration, 0)))
+        let target = CMTime(seconds: clamped, preferredTimescale: 600)
+        currentTime = clamped
+
+        pendingTarget = target
+        if precise { pendingPrecise = true }
+
+        if !isSeekInProgress {
+            runNextSeek()
+        }
+    }
+
+    private func runNextSeek() {
+        guard let target = pendingTarget else { return }
+        let precise = pendingPrecise
+        pendingTarget = nil
+        pendingPrecise = false
+        isSeekInProgress = true
+
+        let tolerance: CMTime = precise ? .zero : .positiveInfinity
+        player.seek(to: target, toleranceBefore: tolerance, toleranceAfter: tolerance) { [weak self] _ in
             Task { @MainActor in
-                self?.currentTime = clamped
+                guard let self else { return }
+                self.isSeekInProgress = false
+                if self.pendingTarget != nil {
+                    self.runNextSeek()
+                }
             }
         }
+    }
+
+    func beginScrubbing() {
+        guard !isScrubbing else { return }
+        isScrubbing = true
+        wasPlayingBeforeScrub = isPlaying
+        if isPlaying { player.pause() }
+    }
+
+    func endScrubbing() {
+        guard isScrubbing else { return }
+        isScrubbing = false
+        if wasPlayingBeforeScrub { player.play() }
+        wasPlayingBeforeScrub = false
     }
 
     func stepForward() {
@@ -82,6 +133,8 @@ final class PlayerViewModel: ObservableObject {
         let interval = CMTime(seconds: 0.1, preferredTimescale: 600)
         timeObserverToken = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
             guard let self else { return }
+            // Don't fight the user during a scrub
+            if self.isScrubbing || self.isSeekInProgress { return }
             self.currentTime = time.seconds.isFinite ? time.seconds : 0
         }
     }

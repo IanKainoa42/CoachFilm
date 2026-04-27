@@ -126,7 +126,14 @@ struct PencilCanvasView: UIViewRepresentable {
         }
 
         func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) {
-            parent.onUserEndedDrawing(canvasView.drawing)
+            // PencilKit fires this BEFORE the just-completed stroke is added
+            // to canvas.drawing. Dispatching to the next runloop lets the
+            // drawing settle so we capture the final state including the
+            // last stroke.
+            DispatchQueue.main.async { [weak self, weak canvasView] in
+                guard let self, let canvasView else { return }
+                self.parent.onUserEndedDrawing(canvasView.drawing)
+            }
         }
 
         // Pencil 2: double-tap.

@@ -6,6 +6,8 @@ struct ToolPaletteView: View {
     @Binding var isDrawingEnabled: Bool
     let onClear: () -> Void
 
+    @State private var showShapes: Bool = false
+
     var body: some View {
         HStack(spacing: 14) {
             drawToggle
@@ -16,6 +18,8 @@ struct ToolPaletteView: View {
             toolButton(.cyanHighlighter, label: "Highlight", color: .cyan, systemImage: "highlighter")
             toolButton(.redPen, label: "Red", color: .red, systemImage: "pencil.tip")
             toolButton(.eraser, label: "Erase", color: .white, systemImage: "eraser")
+
+            shapesButton
 
             Button(action: onClear) {
                 Label("Clear", systemImage: "trash")
@@ -73,5 +77,73 @@ struct ToolPaletteView: View {
             )
         }
         .accessibilityLabel(label)
+    }
+
+    private var shapesButton: some View {
+        let activeShape = selectedTool.shapeTool
+        let isSelected = activeShape != nil && isDrawingEnabled
+        return Button {
+            showShapes = true
+        } label: {
+            VStack(spacing: 2) {
+                Image(systemName: activeShape?.systemImage ?? "square.on.circle")
+                    .font(.system(size: 22, weight: .semibold))
+                Text(activeShape?.displayName ?? "Shapes")
+                    .font(.caption2)
+                    .lineLimit(1)
+            }
+            .frame(width: 64, height: 56)
+            .foregroundStyle(isSelected ? .orange : .white.opacity(0.85))
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(isSelected ? Color.orange.opacity(0.22) : Color.white.opacity(0.08))
+            )
+        }
+        .accessibilityLabel("Shape tools")
+        .popover(isPresented: $showShapes, arrowEdge: .top) {
+            ShapesPopover(
+                selectedTool: $selectedTool,
+                isDrawingEnabled: $isDrawingEnabled,
+                onPick: { showShapes = false }
+            )
+        }
+    }
+}
+
+private struct ShapesPopover: View {
+    @Binding var selectedTool: DrawingTool
+    @Binding var isDrawingEnabled: Bool
+    let onPick: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(ShapeTool.allCases) { tool in
+                Button {
+                    selectedTool = .shape(tool)
+                    if !isDrawingEnabled { isDrawingEnabled = true }
+                    onPick()
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: tool.systemImage)
+                            .frame(width: 22)
+                        Text(tool.displayName)
+                            .font(.body)
+                        Spacer()
+                        if selectedTool == .shape(tool) {
+                            Image(systemName: "checkmark")
+                                .foregroundStyle(.orange)
+                        }
+                    }
+                    .frame(minWidth: 200)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                }
+                .buttonStyle(.plain)
+                if tool != ShapeTool.allCases.last {
+                    Divider()
+                }
+            }
+        }
+        .presentationCompactAdaptation(.popover)
     }
 }

@@ -9,13 +9,23 @@ struct FilmRoomView: View {
     @State private var canvas = PKCanvasView()
     @State private var selectedTool: DrawingTool = .yellowPen
     @State private var lastTool: DrawingTool = .yellowPen
+    @State private var lastInkColor: UIColor = .systemYellow
     @State private var isDrawingEnabled: Bool = true
+    @State private var shapes: [ShapeAnnotation] = []
 
     @State private var pickerItem: PhotosPickerItem?
     @State private var showPhotosPicker = false
     @State private var showFileImporter = false
     @State private var showSettingsSheet = false
     @State private var importError: String?
+
+    private var pencilKitDrawingEnabled: Bool {
+        isDrawingEnabled && !selectedTool.isShape
+    }
+
+    private var activeShapeTool: ShapeTool? {
+        isDrawingEnabled ? selectedTool.shapeTool : nil
+    }
 
     var body: some View {
         ZStack {
@@ -28,11 +38,18 @@ struct FilmRoomView: View {
                 PencilCanvasView(
                     canvas: $canvas,
                     tool: selectedTool,
-                    isDrawingEnabled: isDrawingEnabled,
+                    isDrawingEnabled: pencilKitDrawingEnabled,
                     onPencilDoubleTap: { handle(settings.doubleTapAction) },
                     onPencilSqueeze:   { handle(settings.squeezeAction) },
                     onTwoFingerTap:    { player.togglePlayPause() },
                     onTwoFingerSwipeUp: { clearCanvas() }
+                )
+                .ignoresSafeArea()
+
+                ShapeCanvasView(
+                    shapes: $shapes,
+                    activeTool: activeShapeTool,
+                    color: lastInkColor
                 )
                 .ignoresSafeArea()
             }
@@ -64,9 +81,14 @@ struct FilmRoomView: View {
             player.loadSampleVideo()
         }
         .onChange(of: selectedTool) { oldValue, newValue in
-            // Track "previous" tool so toggleEraser/lastTool actions can flip back.
-            if oldValue != newValue && oldValue != .eraser {
+            // Track previous non-eraser, non-shape tool so toggleEraser/lastTool
+            // can flip back to a real pen, and remember the last ink color so
+            // shape tools have a color to render with.
+            if oldValue != newValue && oldValue != .eraser && !oldValue.isShape {
                 lastTool = oldValue
+            }
+            if let color = newValue.inkColor {
+                lastInkColor = color
             }
         }
         .photosPicker(
@@ -143,6 +165,7 @@ struct FilmRoomView: View {
 
     private func clearCanvas() {
         canvas.drawing = PKDrawing()
+        shapes = []
     }
 
     private func handle(_ action: PencilActionType) {
@@ -161,7 +184,11 @@ struct FilmRoomView: View {
             selectedTool = lastTool
             lastTool = current
         case .undo:
-            canvas.undoManager?.undo()
+            if !shapes.isEmpty {
+                shapes.removeLast()
+            } else {
+                canvas.undoManager?.undo()
+            }
         case .clear:
             clearCanvas()
         case .playPause:

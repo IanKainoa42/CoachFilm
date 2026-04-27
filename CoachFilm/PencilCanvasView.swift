@@ -2,11 +2,34 @@ import PencilKit
 import SwiftUI
 import UIKit
 
-enum DrawingTool {
+enum DrawingTool: Equatable, Hashable {
     case yellowPen
     case cyanHighlighter
     case redPen
     case eraser
+    case shape(ShapeTool)
+
+    var isShape: Bool {
+        if case .shape = self { return true }
+        return false
+    }
+
+    var shapeTool: ShapeTool? {
+        if case .shape(let s) = self { return s }
+        return nil
+    }
+
+    /// Color used for shape annotations when this tool is the "current pen".
+    /// Eraser & shape variants don't have an ink color of their own — callers
+    /// should remember the last pen color separately.
+    var inkColor: UIColor? {
+        switch self {
+        case .yellowPen:        return .systemYellow
+        case .cyanHighlighter:  return UIColor.cyan.withAlphaComponent(0.7)
+        case .redPen:           return .systemRed
+        case .eraser, .shape:   return nil
+        }
+    }
 
     var pkTool: PKTool {
         switch self {
@@ -18,6 +41,9 @@ enum DrawingTool {
             return PKInkingTool(.pen, color: .systemRed, width: 6)
         case .eraser:
             return PKEraserTool(.vector)
+        case .shape:
+            // Inert PKTool — PencilKit input is disabled while a shape tool is active.
+            return PKInkingTool(.pen, color: .clear, width: 1)
         }
     }
 }

@@ -47,6 +47,63 @@
 - **How to apply:** Any time you need the final drawing state after Pencil
   input ends. Don't trust async dispatch ticks for PencilKit commits.
 
+## 2026-04-26 — TestFlight first-upload checklist (App Store Connect API gaps)
+
+- **Category:** best_practice
+- **What happened:** Pushing CoachFilm v1 to TestFlight surfaced four
+  sequential blockers, none documented as a single workflow:
+  1. **App entry creation:** ASC public API does NOT allow `POST /v1/apps`
+     (returns 403 `FORBIDDEN_ERROR` "The resource 'apps' does not allow
+     'CREATE'"). Only GET/UPDATE. `fastlane produce` won't work with API
+     key auth either — it needs Apple ID + password (Spaceship/private
+     API). User must create the app entry manually in
+     https://appstoreconnect.apple.com/apps before any upload can succeed.
+  2. **Bundle ID registration:** `POST /v1/bundleIds` DOES work via API
+     (with attributes `identifier`, `name`, `platform: "IOS"`). Do this
+     before asking the user to create the app — the bundle ID then shows
+     up in the ASC web UI dropdown.
+  3. **rsync incompatibility:** `xcodebuild -exportArchive` fails with
+     `rsync error: syntax or usage error (code 1)` / `unexpected end of
+     file` if `/opt/local/bin/rsync` (MacPorts 2.6.9) or any non-Apple
+     rsync is first in PATH. Workaround:
+     `PATH=/usr/bin:/bin:/usr/sbin:/sbin xcodebuild -exportArchive ...`
+     Apple's openrsync at `/usr/bin/rsync` is what the IDE pipeline
+     expects.
+  4. **Icon + Info.plist:** Upload rejected with errors 90713 (missing
+     `CFBundleIconName`) and 90023 (missing 152x152 iPad icon). Fix:
+     create `Assets.xcassets/AppIcon.appiconset/` with single 1024x1024
+     PNG using the Xcode-14+ unified Contents.json schema (one image,
+     idiom `universal`, platform `ios`); add `CFBundleIconName: AppIcon`
+     to Info.plist; set `ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon`.
+- **Rule:** First-upload checklist for an iOS app to TestFlight via CLI:
+  1. Register bundle ID via `POST /v1/bundleIds`
+  2. Direct user to create app entry in ASC web UI (no API alternative)
+  3. Add `Assets.xcassets/AppIcon.appiconset` with 1024×1024 single-size
+     image + Contents.json + `CFBundleIconName` in Info.plist
+  4. Use clean PATH (`PATH=/usr/bin:/bin:/usr/sbin:/sbin`) for
+     `xcodebuild -exportArchive`
+  5. Upload IPA: `xcrun altool --upload-app -t ios -f ... --apiKey K
+     --apiIssuer I`
+- **How to apply:** Any first-time TestFlight push for a brand-new app
+  bundle ID. Skip step 4 if `which rsync` shows `/usr/bin/rsync` already.
+
+## 2026-04-26 — xcodegen regenerates Info.plist from project.yml
+
+- **Category:** correction
+- **What happened:** Edited Info.plist directly to add `CFBundleIconName`,
+  then ran `xcodegen` (it was already needed for build settings changes).
+  xcodegen rewrote Info.plist from `project.yml`'s `info.properties`,
+  silently dropping the manual key. Next archive upload failed because
+  the key was gone again.
+- **Rule:** When `info.path` and `info.properties` are set in project.yml,
+  xcodegen owns Info.plist. Add new plist keys to `info.properties` in
+  project.yml, never edit Info.plist directly. To check: look for
+  `info.properties:` in project.yml — if present, xcodegen rewrites the
+  plist on every run.
+- **How to apply:** Any project that uses xcodegen with declared
+  `info.properties`. Symptom is a plist edit "disappearing" after a
+  rebuild.
+
 ## 2026-04-26 — `print()` from iOS apps does NOT reach idevicesyslog reliably
 
 - **Category:** knowledge_gap

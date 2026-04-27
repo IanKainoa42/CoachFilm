@@ -242,8 +242,6 @@ struct FilmRoomView: View {
         annotations.updateDrawing(for: id, drawing: drawing)
         annotations.deleteIfEmpty(id: id)
         inputStartTime = nil
-        // After the lock is released, re-evaluate active annotation against
-        // current playhead — if the user kept playing, we may need to swap.
         refreshActiveAnnotation(at: player.currentTime)
     }
 

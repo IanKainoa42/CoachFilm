@@ -59,6 +59,7 @@ struct PencilCanvasView: UIViewRepresentable {
     var onTwoFingerSwipeUp: () -> Void = {}
     var onUserBeganDrawing: () -> Void = {}
     var onUserEndedDrawing: (PKDrawing) -> Void = { _ in }
+    var onDrawingChanged: (PKDrawing) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -114,6 +115,7 @@ struct PencilCanvasView: UIViewRepresentable {
 
     final class Coordinator: NSObject, UIPencilInteractionDelegate, PKCanvasViewDelegate {
         var parent: PencilCanvasView
+        private var pendingCommit = false
 
         init(_ parent: PencilCanvasView) {
             self.parent = parent
@@ -126,13 +128,17 @@ struct PencilCanvasView: UIViewRepresentable {
         }
 
         func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) {
-            // PencilKit fires this BEFORE the just-completed stroke is added
-            // to canvas.drawing. Dispatching to the next runloop lets the
-            // drawing settle so we capture the final state including the
-            // last stroke.
-            DispatchQueue.main.async { [weak self, weak canvasView] in
-                guard let self, let canvasView else { return }
-                self.parent.onUserEndedDrawing(canvasView.drawing)
+            // PencilKit fires this BEFORE the new stroke is committed to
+            // canvas.drawing. Don't read here — set a flag and let the next
+            // drawingDidChange (which fires AFTER commit) deliver the drawing.
+            pendingCommit = true
+        }
+
+        func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
+            parent.onDrawingChanged(canvasView.drawing)
+            if pendingCommit {
+                pendingCommit = false
+                parent.onUserEndedDrawing(canvasView.drawing)
             }
         }
 

@@ -14,23 +14,59 @@
   `@State` flag set on touch-begin and cleared on touch-end. Re-resolve state
   explicitly after the gesture ends.
 
-## 2026-04-26 — PKCanvasViewDelegate.canvasViewDidEndUsingTool fires before drawing settles
+## 2026-04-26 — PKCanvasViewDelegate.canvasViewDidEndUsingTool fires before drawing settles — async dispatch is NOT enough
 
 - **Category:** knowledge_gap
 - **What happened:** Captured `canvasView.drawing` synchronously in
-  `canvasViewDidEndUsingTool` and got the PRE-stroke drawing — PencilKit
-  hasn't committed the just-finished stroke yet at that point. Saving that
-  empty drawing to the active annotation made `deleteIfEmpty` purge it,
-  cascading into a `loadIntoCanvas(nil)` that wiped the visible stroke.
-- **Rule:** When you need the final drawing after a stroke ends, dispatch
-  the read to the next runloop tick:
+  `canvasViewDidEndUsingTool` and got the PRE-stroke drawing. First tried
+  `DispatchQueue.main.async` — that was ALSO too early. The stroke commit
+  to `drawing.strokes` happens on a later runloop than the next tick.
+  Reading after one async tick still gave 0 strokes, which let
+  `deleteIfEmpty` purge the annotation, which cascaded into
+  `loadIntoCanvas(nil)` resetting `canvas.drawing` BEFORE PencilKit ever
+  committed the stroke. The user's stroke was eaten before it ever existed
+  in the model.
+- **Rule:** Don't read `canvas.drawing` from `canvasViewDidEndUsingTool` at
+  all (sync or via `DispatchQueue.main.async`). Instead, set a
+  `pendingCommit = true` flag in `canvasViewDidEndUsingTool` and read the
+  drawing in `canvasViewDrawingDidChange` — that delegate fires only AFTER
+  the stroke is actually appended to `drawing.strokes`. This is the only
+  reliable signal that the stroke has committed.
   ```swift
+  private var pendingCommit = false
   func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) {
-      DispatchQueue.main.async { [weak canvasView] in
-          guard let canvasView else { return }
-          // canvasView.drawing now includes the just-completed stroke
+      pendingCommit = true
+  }
+  func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
+      if pendingCommit {
+          pendingCommit = false
+          parent.onUserEndedDrawing(canvasView.drawing)
       }
   }
   ```
-  Or use `canvasViewDrawingDidChange` as the actual commit trigger and treat
-  `canvasViewDidEndUsingTool` only as "user is no longer touching" signal.
+- **How to apply:** Any time you need the final drawing state after Pencil
+  input ends. Don't trust async dispatch ticks for PencilKit commits.
+
+## 2026-04-26 — `print()` from iOS apps does NOT reach idevicesyslog reliably
+
+- **Category:** knowledge_gap
+- **What happened:** Added `print("[CoachFilm] ...")` for diagnostics, set
+  up `idevicesyslog -p CoachFilm | grep CoachFilm` to capture output. Got
+  zero events even with the user actively drawing strokes. Switched to
+  `NSLog` and discovered idevicesyslog couldn't see the device anyway
+  (`idevice_id -l` returned empty — libimobiledevice can't see iPads
+  connected wirelessly via CoreDevice).
+- **Rule:** For physical-iPad debugging when you can't use the Xcode
+  console:
+  1. `idevicesyslog` requires libimobiledevice pairing, which doesn't work
+     for WiFi-only / CoreDevice-paired iPads. `xcrun devicectl` works for
+     install/launch but has NO log streaming subcommand.
+  2. Easiest workaround: render diagnostics on-screen as a SwiftUI overlay
+     (e.g. `@State private var debugLog: [String] = []` with a small
+     monospaced text view in the corner). User can read values directly off
+     the iPad. Use `.allowsHitTesting(false)` so it doesn't intercept input.
+  3. If you must use logs, prefer `NSLog` (or `os_log`) over `print` — it
+     reaches more transports.
+- **How to apply:** When debugging physical iPad behavior and the simulator
+  doesn't reproduce. Skip the log-streaming attempt entirely for
+  CoreDevice-only iPads — go straight to on-screen overlay.

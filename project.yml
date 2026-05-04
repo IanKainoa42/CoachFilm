@@ -9,7 +9,7 @@ settings:
     SWIFT_VERSION: "5.9"
     DEVELOPMENT_TEAM: WC46K49VFA
     TARGETED_DEVICE_FAMILY: "1,2"
-    SUPPORTS_MACCATALYST: NO
+    SUPPORTS_MACCATALYST: YES
 targets:
   CoachFilm:
     type: application
@@ -36,6 +36,7 @@ targets:
         CFBundleIconName: AppIcon
     settings:
       base:
+        CODE_SIGN_ENTITLEMENTS: CoachFilm/CoachFilm.entitlements
         PRODUCT_BUNDLE_IDENTIFIER: com.ianrichardson.coachfilm
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_STYLE: Automatic

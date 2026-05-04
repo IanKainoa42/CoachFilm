@@ -10,6 +10,12 @@ struct ToolPaletteView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var isExpanded: Bool = false
     @State private var showShapes: Bool = false
+    @State private var showColors: Bool = false
+    
+    // Default colors for the picker
+    private let colors: [UIColor] = [
+        .systemYellow, .systemRed, .systemBlue, .systemGreen, .systemOrange, .systemPurple, .white, .black
+    ]
 
     var body: some View {
         if sizeClass == .compact {
@@ -29,22 +35,23 @@ struct ToolPaletteView: View {
 
             Divider().frame(height: 28).background(Color.white.opacity(0.2))
 
-            toolButton(.yellowPen, label: "Pen", color: .yellow, systemImage: "pencil.tip")
-            toolButton(.cyanHighlighter, label: "Highlight", color: .cyan, systemImage: "highlighter")
-            toolButton(.redPen, label: "Red", color: .red, systemImage: "pencil.tip")
+            colorPickerButton
+            
+            toolButton(.pen(currentColor), label: "Pen", color: Color(currentColor), systemImage: "pencil.tip")
+            toolButton(.highlighter(currentColor), label: "Highlight", color: Color(currentColor), systemImage: "highlighter")
             toolButton(.eraser, label: "Erase", color: .white, systemImage: "eraser")
 
             shapesButton
 
             Button(action: onClear) {
-                Label("Clear", systemImage: "trash")
+                Label("Clear All", systemImage: "trash.fill")
                     .labelStyle(.iconOnly)
                     .font(.system(size: 22, weight: .semibold))
                     .frame(width: 56, height: 56)
                     .foregroundStyle(.white)
-                    .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+                    .background(Color.red.opacity(0.2), in: RoundedRectangle(cornerRadius: 12))
             }
-            .accessibilityLabel("Clear canvas")
+            .accessibilityLabel("Clear all annotations")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -56,17 +63,18 @@ struct ToolPaletteView: View {
         VStack(alignment: .trailing, spacing: 12) {
             if isExpanded {
                 VStack(spacing: 12) {
-                    toolButton(.yellowPen, label: "Pen", color: .yellow, systemImage: "pencil.tip")
+                    colorPickerButton
+                    toolButton(.pen(currentColor), label: "Pen", color: Color(currentColor), systemImage: "pencil.tip")
                     toolButton(.eraser, label: "Erase", color: .white, systemImage: "eraser")
                     shapesButton
                     liveModeToggle
                     drawToggle
                     Button(action: onClear) {
-                        Image(systemName: "trash")
+                        Image(systemName: "trash.fill")
                             .font(.system(size: 20, weight: .semibold))
                             .frame(width: 44, height: 44)
                             .foregroundStyle(.white)
-                            .background(Color.white.opacity(0.1), in: Circle())
+                            .background(Color.red.opacity(0.3), in: Circle())
                     }
                 }
                 .padding(8)
@@ -85,6 +93,35 @@ struct ToolPaletteView: View {
                     .frame(width: 60, height: 60)
                     .background(isLiveMode ? Color.orange : Color.blue, in: Circle())
                     .shadow(radius: 4)
+            }
+        }
+    }
+
+    private var currentColor: UIColor {
+        selectedTool.inkColor ?? .systemYellow
+    }
+
+    private var colorPickerButton: some View {
+        Button {
+            showColors = true
+        } label: {
+            Circle()
+                .fill(Color(currentColor))
+                .frame(width: 32, height: 32)
+                .overlay(Circle().stroke(Color.white, lineWidth: 2))
+                .frame(width: sizeClass == .compact ? 44 : 56, height: sizeClass == .compact ? 44 : 56)
+                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+        }
+        .popover(isPresented: $showColors) {
+            ColorPickerGrid(selectedColor: currentColor) { color in
+                if case .pen = selectedTool {
+                    selectedTool = .pen(color)
+                } else if case .highlighter = selectedTool {
+                    selectedTool = .highlighter(color)
+                } else {
+                    selectedTool = .pen(color) // Default to pen if current is eraser/shape
+                }
+                showColors = false
             }
         }
     }
@@ -108,7 +145,6 @@ struct ToolPaletteView: View {
                     .fill(isDrawingEnabled ? Color.green.opacity(0.18) : Color.white.opacity(0.08))
             )
         }
-        .accessibilityLabel("Toggle drawing mode")
     }
 
     private var liveModeToggle: some View {
@@ -130,11 +166,17 @@ struct ToolPaletteView: View {
                     .fill(isLiveMode ? Color.orange.opacity(0.18) : Color.white.opacity(0.08))
             )
         }
-        .accessibilityLabel("Toggle live mode")
     }
 
     private func toolButton(_ tool: DrawingTool, label: String, color: Color, systemImage: String) -> some View {
-        let isSelected = selectedTool == tool && isDrawingEnabled
+        let isSelected: Bool
+        switch (selectedTool, tool) {
+        case (.pen, .pen): isSelected = isDrawingEnabled
+        case (.highlighter, .highlighter): isSelected = isDrawingEnabled
+        case (.eraser, .eraser): isSelected = isDrawingEnabled
+        default: isSelected = false
+        }
+        
         return Button {
             selectedTool = tool
             if !isDrawingEnabled { isDrawingEnabled = true }
@@ -154,7 +196,6 @@ struct ToolPaletteView: View {
                     .fill(isSelected ? color.opacity(0.22) : Color.white.opacity(0.08))
             )
         }
-        .accessibilityLabel(label)
     }
 
     private var shapesButton: some View {
@@ -179,7 +220,6 @@ struct ToolPaletteView: View {
                     .fill(isSelected ? Color.orange.opacity(0.22) : Color.white.opacity(0.08))
             )
         }
-        .accessibilityLabel("Shape tools")
         .popover(isPresented: $showShapes, arrowEdge: .top) {
             ShapesPopover(
                 selectedTool: $selectedTool,
@@ -187,6 +227,40 @@ struct ToolPaletteView: View {
                 onPick: { showShapes = false }
             )
         }
+    }
+}
+
+private struct ColorPickerGrid: View {
+    let selectedColor: UIColor
+    let onSelect: (UIColor) -> Void
+    
+    private let colors: [UIColor] = [
+        .systemYellow, .systemRed, .systemBlue, .systemGreen, .systemOrange, .systemPurple, .white, .black
+    ]
+    
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 44))], spacing: 12) {
+            ForEach(colors, id: \.self) { color in
+                Button {
+                    onSelect(color)
+                } label: {
+                    Circle()
+                        .fill(Color(color))
+                        .frame(width: 32, height: 32)
+                        .overlay(
+                            Circle()
+                                .stroke(Color.primary.opacity(0.2), lineWidth: 1)
+                        )
+                        .overlay(
+                            Circle()
+                                .stroke(Color.white, lineWidth: selectedColor == color ? 3 : 0)
+                        )
+                }
+            }
+        }
+        .padding()
+        .frame(width: 200)
+        .presentationCompactAdaptation(.popover)
     }
 }
 
@@ -209,7 +283,7 @@ private struct ShapesPopover: View {
                         Text(tool.displayName)
                             .font(.body)
                         Spacer()
-                        if selectedTool == .shape(tool) {
+                        if case .shape(let s) = selectedTool, s == tool {
                             Image(systemName: "checkmark")
                                 .foregroundStyle(.orange)
                         }

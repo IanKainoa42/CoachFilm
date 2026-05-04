@@ -2,6 +2,7 @@ import PencilKit
 import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
+import AVKit
 
 struct FilmRoomView: View {
     @StateObject private var player = PlayerViewModel()
@@ -22,9 +23,6 @@ struct FilmRoomView: View {
 
     @State private var activeAnnotationID: UUID? = nil
     @State private var displayShapes: [ShapeAnnotation] = []
-    /// Time at which the user's current input session started — locks the
-    /// active annotation to that moment so a stroke can't be split across two
-    /// annotations if the playhead moves while the user is mid-stroke.
     @State private var inputStartTime: Double? = nil
 
     @State private var pickerItem: PhotosPickerItem?
@@ -56,7 +54,7 @@ struct FilmRoomView: View {
                     onPencilDoubleTap: { handle(settings.doubleTapAction) },
                     onPencilSqueeze:   { handle(settings.squeezeAction) },
                     onTwoFingerTap:    { player.togglePlayPause() },
-                    onTwoFingerSwipeUp: { clearActiveAnnotation() },
+                    onTwoFingerSwipeUp: { clearEverything() },
                     onUserBeganDrawing: { beginInputSession() },
                     onUserEndedDrawing: { drawing in
                         commitDrawing(drawing)
@@ -80,8 +78,11 @@ struct FilmRoomView: View {
 
             VStack {
                 HStack(alignment: .top) {
-                    sourceMenu
-                        .padding(.leading, 16)
+                    HStack(spacing: 12) {
+                        sourceMenu
+                        actionsMenu
+                    }
+                    .padding(.leading, 16)
                     
                     Spacer()
                     
@@ -90,7 +91,7 @@ struct FilmRoomView: View {
                             selectedTool: $selectedTool,
                             isDrawingEnabled: $isDrawingEnabled,
                             isLiveMode: $isLiveMode,
-                            onClear: clearActiveAnnotation
+                            onClear: clearEverything
                         )
                         Spacer()
                     }
@@ -116,7 +117,7 @@ struct FilmRoomView: View {
                             selectedTool: $selectedTool,
                             isDrawingEnabled: $isDrawingEnabled,
                             isLiveMode: $isLiveMode,
-                            onClear: clearActiveAnnotation
+                            onClear: clearEverything
                         )
                         .padding(.trailing, 16)
                         .padding(.bottom, 150)
@@ -136,9 +137,6 @@ struct FilmRoomView: View {
             refreshActiveAnnotation(at: player.currentTime)
         }
         .onChange(of: activeAnnotationID) { _, newID in
-            // Don't yank canvas.drawing out from under a mid-stroke gesture.
-            // After commitDrawing/commitShape clears inputStartTime, refresh
-            // is called explicitly.
             if inputStartTime != nil { return }
             loadIntoCanvas(annotationID: newID)
         }
@@ -207,6 +205,34 @@ struct FilmRoomView: View {
         .accessibilityLabel("Open video source")
     }
 
+    private var actionsMenu: some View {
+        Menu {
+            // AirPlay / Screen Mirroring
+            ControlGroup {
+                AirPlayView()
+                    .frame(width: 44, height: 44)
+            }
+            
+            // Share Video
+            if let url = (player.player.currentItem?.asset as? AVURLAsset)?.url {
+                ShareLink(item: url) {
+                    Label("Share Video", systemImage: "square.and.arrow.up")
+                }
+            }
+            
+            Divider()
+            
+            Button(role: .destructive) {
+                clearEverything()
+            } label: {
+                Label("Clear All Drawings", systemImage: "trash")
+            }
+        } label: {
+            cornerIcon("ellipsis.circle.fill")
+        }
+        .accessibilityLabel("Additional actions")
+    }
+
     private var settingsButton: some View {
         Button {
             showSettingsSheet = true
@@ -251,15 +277,11 @@ struct FilmRoomView: View {
         }
         let time = player.currentTime
         inputStartTime = time
-        // Make sure we have a target annotation. If one already covers `time`,
-        // edit it. Otherwise create a fresh one anchored at the current frame.
         if let id = annotations.annotationID(at: time) {
             if id != activeAnnotationID { activeAnnotationID = id }
         } else {
             let id = annotations.create(at: time, maxTime: max(player.duration, time + 1))
             activeAnnotationID = id
-            // Don't reload the canvas — the user is mid-input. The new
-            // annotation is empty, and our in-progress stroke will populate it.
         }
     }
 
@@ -319,7 +341,6 @@ struct FilmRoomView: View {
             activeAnnotationID = id
         }
         annotations.appendShape(for: id, shape: shape)
-        // Keep our local display in sync without waiting for a re-load.
         if let updated = annotations.annotation(id: id) {
             displayShapes = updated.shapes
         }
@@ -327,11 +348,9 @@ struct FilmRoomView: View {
         refreshActiveAnnotation(at: player.currentTime)
     }
 
-    private func clearActiveAnnotation() {
-        if let id = activeAnnotationID {
-            annotations.delete(id: id)
-            activeAnnotationID = nil
-        }
+    private func clearEverything() {
+        annotations.clearAll()
+        activeAnnotationID = nil
         canvas.drawing = PKDrawing()
         displayShapes = []
     }
@@ -366,7 +385,7 @@ struct FilmRoomView: View {
                 canvas.undoManager?.undo()
             }
         case .clear:
-            clearActiveAnnotation()
+            clearEverything()
         case .playPause:
             player.togglePlayPause()
         case .stepForward:

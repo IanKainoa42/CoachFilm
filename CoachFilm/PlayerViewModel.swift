@@ -8,6 +8,15 @@ final class PlayerViewModel: ObservableObject {
     @Published var currentTime: Double = 0
     @Published private(set) var duration: Double = 0
     @Published private(set) var isScrubbing: Bool = false
+    @Published var volume: Float = 1.0 {
+        didSet { player.volume = volume }
+    }
+    @Published var isMuted: Bool = false {
+        didSet { player.isMuted = isMuted }
+    }
+    @Published var speed: Float = 1.0 {
+        didSet { if isPlaying { player.rate = speed } }
+    }
 
     let player: AVPlayer = AVPlayer()
 
@@ -61,6 +70,7 @@ final class PlayerViewModel: ObservableObject {
                 seek(to: 0)
             }
             player.play()
+            player.rate = speed
         }
     }
 

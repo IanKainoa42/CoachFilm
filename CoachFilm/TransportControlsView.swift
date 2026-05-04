@@ -3,6 +3,9 @@ import SwiftUI
 struct TransportControlsView: View {
     @ObservedObject var viewModel: PlayerViewModel
     @ObservedObject var annotations: AnnotationStore
+    
+    @State private var showVolumeSlider: Bool = false
+    @State private var volumeTimer: Timer?
 
     var body: some View {
         VStack(spacing: 8) {
@@ -31,6 +34,8 @@ struct TransportControlsView: View {
             }
 
             HStack(spacing: 28) {
+                volumeControl
+
                 transportButton(systemName: "backward.frame.fill", label: "Step back") {
                     viewModel.stepBackward()
                 }
@@ -49,6 +54,8 @@ struct TransportControlsView: View {
                 transportButton(systemName: "forward.frame.fill", label: "Step forward") {
                     viewModel.stepForward()
                 }
+                
+                speedSelector
             }
 
             JogWheelView(viewModel: viewModel)
@@ -69,6 +76,58 @@ struct TransportControlsView: View {
                 .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
         }
         .accessibilityLabel(label)
+    }
+
+    private var speedSelector: some View {
+        Menu {
+            Picker("Playback Speed", selection: $viewModel.speed) {
+                Text("0.25x").tag(Float(0.25))
+                Text("0.5x").tag(Float(0.5))
+                Text("1x").tag(Float(1.0))
+                Text("2x").tag(Float(2.0))
+            }
+        } label: {
+            Text("\(String(format: "%.1f", viewModel.speed))x")
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 50, height: 50)
+                .background(Color.white.opacity(0.1), in: Circle())
+        }
+    }
+
+    private var volumeControl: some View {
+        HStack(spacing: 8) {
+            Button {
+                viewModel.isMuted.toggle()
+                showVolumeSlider = true
+                resetVolumeTimer()
+            } label: {
+                Image(systemName: viewModel.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    .font(.system(size: 20))
+                    .foregroundStyle(.white)
+                    .frame(width: 50, height: 50)
+                    .background(Color.white.opacity(0.1), in: Circle())
+            }
+
+            if showVolumeSlider {
+                Slider(value: $viewModel.volume, in: 0...1)
+                    .tint(.white)
+                    .frame(width: 80)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                    .onChange(of: viewModel.volume) { _, _ in
+                        resetVolumeTimer()
+                    }
+            }
+        }
+    }
+
+    private func resetVolumeTimer() {
+        volumeTimer?.invalidate()
+        volumeTimer = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: false) { _ in
+            withAnimation {
+                showVolumeSlider = false
+            }
+        }
     }
 
     private func timeString(_ seconds: Double) -> String {

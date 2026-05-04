@@ -50,6 +50,9 @@ struct TransportControlsView: View {
                     viewModel.stepForward()
                 }
             }
+
+            JogWheelView(viewModel: viewModel)
+                .padding(.top, 4)
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 12)

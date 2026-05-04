@@ -8,7 +8,7 @@ settings:
   base:
     SWIFT_VERSION: "5.9"
     DEVELOPMENT_TEAM: WC46K49VFA
-    TARGETED_DEVICE_FAMILY: "2"
+    TARGETED_DEVICE_FAMILY: "1,2"
     SUPPORTS_MACCATALYST: NO
 targets:
   CoachFilm:
@@ -22,12 +22,15 @@ targets:
         UILaunchScreen:
           UIColorName: ""
         UIRequiresFullScreen: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
         UISupportedInterfaceOrientations~ipad:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationPortraitUpsideDown
         UIDeviceFamily:
+          - 1
           - 2
         CFBundleDisplayName: CoachFilm
         CFBundleIconName: AppIcon

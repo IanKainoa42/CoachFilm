@@ -8,11 +8,17 @@ struct FilmRoomView: View {
     @StateObject private var settings = GestureSettings()
     @StateObject private var annotations = AnnotationStore()
 
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
     @State private var canvas = PKCanvasView()
     @State private var selectedTool: DrawingTool = .yellowPen
     @State private var lastTool: DrawingTool = .yellowPen
     @State private var lastInkColor: UIColor = .systemYellow
     @State private var isDrawingEnabled: Bool = true
+
+    @State private var isLiveMode: Bool = false
+    @State private var canvasOpacity: Double = 1.0
+    @State private var shapeOpacity: Double = 1.0
 
     @State private var activeAnnotationID: UUID? = nil
     @State private var displayShapes: [ShapeAnnotation] = []
@@ -56,6 +62,7 @@ struct FilmRoomView: View {
                         commitDrawing(drawing)
                     }
                 )
+                .opacity(canvasOpacity)
                 .ignoresSafeArea()
 
                 ShapeCanvasView(
@@ -67,6 +74,7 @@ struct FilmRoomView: View {
                         commitShape(shape)
                     }
                 )
+                .opacity(shapeOpacity)
                 .ignoresSafeArea()
             }
 
@@ -74,13 +82,19 @@ struct FilmRoomView: View {
                 HStack(alignment: .top) {
                     sourceMenu
                         .padding(.leading, 16)
+                    
                     Spacer()
-                    ToolPaletteView(
-                        selectedTool: $selectedTool,
-                        isDrawingEnabled: $isDrawingEnabled,
-                        onClear: clearActiveAnnotation
-                    )
-                    Spacer()
+                    
+                    if sizeClass != .compact {
+                        ToolPaletteView(
+                            selectedTool: $selectedTool,
+                            isDrawingEnabled: $isDrawingEnabled,
+                            isLiveMode: $isLiveMode,
+                            onClear: clearActiveAnnotation
+                        )
+                        Spacer()
+                    }
+                    
                     settingsButton
                         .padding(.trailing, 16)
                 }
@@ -89,8 +103,25 @@ struct FilmRoomView: View {
                 Spacer()
 
                 TransportControlsView(viewModel: player, annotations: annotations)
-                    .padding(.horizontal, 24)
+                    .padding(.horizontal, sizeClass == .compact ? 8 : 24)
                     .padding(.bottom, 18)
+            }
+            
+            if sizeClass == .compact {
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        ToolPaletteView(
+                            selectedTool: $selectedTool,
+                            isDrawingEnabled: $isDrawingEnabled,
+                            isLiveMode: $isLiveMode,
+                            onClear: clearActiveAnnotation
+                        )
+                        .padding(.trailing, 16)
+                        .padding(.bottom, 150)
+                    }
+                }
             }
         }
         .onAppear {
@@ -214,6 +245,10 @@ struct FilmRoomView: View {
     }
 
     private func beginInputSession() {
+        if isLiveMode {
+            inputStartTime = player.currentTime
+            return
+        }
         let time = player.currentTime
         inputStartTime = time
         // Make sure we have a target annotation. If one already covers `time`,
@@ -229,6 +264,19 @@ struct FilmRoomView: View {
     }
 
     private func commitDrawing(_ drawing: PKDrawing) {
+        if isLiveMode {
+            Task {
+                try? await Task.sleep(for: .seconds(5))
+                withAnimation(.easeInOut(duration: 1.5)) {
+                    canvasOpacity = 0
+                }
+                try? await Task.sleep(for: .seconds(1.5))
+                canvas.drawing = PKDrawing()
+                canvasOpacity = 1.0
+            }
+            inputStartTime = nil
+            return
+        }
         let time = inputStartTime ?? player.currentTime
         let id: UUID
         if let existing = activeAnnotationID, annotations.annotation(id: existing) != nil {
@@ -246,6 +294,20 @@ struct FilmRoomView: View {
     }
 
     private func commitShape(_ shape: ShapeAnnotation) {
+        if isLiveMode {
+            displayShapes.append(shape)
+            Task {
+                try? await Task.sleep(for: .seconds(5))
+                withAnimation(.easeInOut(duration: 1.5)) {
+                    shapeOpacity = 0
+                }
+                try? await Task.sleep(for: .seconds(1.5))
+                displayShapes.removeAll { $0.id == shape.id }
+                shapeOpacity = 1.0
+            }
+            inputStartTime = nil
+            return
+        }
         let time = inputStartTime ?? player.currentTime
         let id: UUID
         if let existing = activeAnnotationID, annotations.annotation(id: existing) != nil {

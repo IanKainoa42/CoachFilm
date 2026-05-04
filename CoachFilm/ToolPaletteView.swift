@@ -4,13 +4,28 @@ import SwiftUI
 struct ToolPaletteView: View {
     @Binding var selectedTool: DrawingTool
     @Binding var isDrawingEnabled: Bool
+    @Binding var isLiveMode: Bool
     let onClear: () -> Void
 
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var isExpanded: Bool = false
     @State private var showShapes: Bool = false
 
     var body: some View {
+        if sizeClass == .compact {
+            compactView
+        } else {
+            regularView
+        }
+    }
+
+    private var regularView: some View {
         HStack(spacing: 14) {
             drawToggle
+
+            Divider().frame(height: 28).background(Color.white.opacity(0.2))
+
+            liveModeToggle
 
             Divider().frame(height: 28).background(Color.white.opacity(0.2))
 
@@ -37,6 +52,43 @@ struct ToolPaletteView: View {
         .overlay(Capsule().stroke(Color.white.opacity(0.1), lineWidth: 1))
     }
 
+    private var compactView: some View {
+        VStack(alignment: .trailing, spacing: 12) {
+            if isExpanded {
+                VStack(spacing: 12) {
+                    toolButton(.yellowPen, label: "Pen", color: .yellow, systemImage: "pencil.tip")
+                    toolButton(.eraser, label: "Erase", color: .white, systemImage: "eraser")
+                    shapesButton
+                    liveModeToggle
+                    drawToggle
+                    Button(action: onClear) {
+                        Image(systemName: "trash")
+                            .font(.system(size: 20, weight: .semibold))
+                            .frame(width: 44, height: 44)
+                            .foregroundStyle(.white)
+                            .background(Color.white.opacity(0.1), in: Circle())
+                    }
+                }
+                .padding(8)
+                .background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 24))
+                .transition(.scale.combined(with: .opacity))
+            }
+
+            Button {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                    isExpanded.toggle()
+                }
+            } label: {
+                Image(systemName: isExpanded ? "xmark" : (isDrawingEnabled ? "scribble.variable" : "hand.tap"))
+                    .font(.system(size: 24, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 60, height: 60)
+                    .background(isLiveMode ? Color.orange : Color.blue, in: Circle())
+                    .shadow(radius: 4)
+            }
+        }
+    }
+
     private var drawToggle: some View {
         Button {
             isDrawingEnabled.toggle()
@@ -44,10 +96,12 @@ struct ToolPaletteView: View {
             VStack(spacing: 2) {
                 Image(systemName: isDrawingEnabled ? "scribble.variable" : "hand.tap")
                     .font(.system(size: 22, weight: .semibold))
-                Text(isDrawingEnabled ? "Draw" : "Off")
-                    .font(.caption2)
+                if sizeClass != .compact {
+                    Text(isDrawingEnabled ? "Draw" : "Off")
+                        .font(.caption2)
+                }
             }
-            .frame(width: 56, height: 56)
+            .frame(width: sizeClass == .compact ? 44 : 56, height: sizeClass == .compact ? 44 : 56)
             .foregroundStyle(isDrawingEnabled ? .green : .white.opacity(0.7))
             .background(
                 RoundedRectangle(cornerRadius: 12)
@@ -55,6 +109,28 @@ struct ToolPaletteView: View {
             )
         }
         .accessibilityLabel("Toggle drawing mode")
+    }
+
+    private var liveModeToggle: some View {
+        Button {
+            isLiveMode.toggle()
+        } label: {
+            VStack(spacing: 2) {
+                Image(systemName: isLiveMode ? "flame.fill" : "flame")
+                    .font(.system(size: 22, weight: .semibold))
+                if sizeClass != .compact {
+                    Text("Live")
+                        .font(.caption2)
+                }
+            }
+            .frame(width: sizeClass == .compact ? 44 : 56, height: sizeClass == .compact ? 44 : 56)
+            .foregroundStyle(isLiveMode ? .orange : .white.opacity(0.7))
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(isLiveMode ? Color.orange.opacity(0.18) : Color.white.opacity(0.08))
+            )
+        }
+        .accessibilityLabel("Toggle live mode")
     }
 
     private func toolButton(_ tool: DrawingTool, label: String, color: Color, systemImage: String) -> some View {
@@ -66,10 +142,12 @@ struct ToolPaletteView: View {
             VStack(spacing: 2) {
                 Image(systemName: systemImage)
                     .font(.system(size: 22, weight: .semibold))
-                Text(label)
-                    .font(.caption2)
+                if sizeClass != .compact {
+                    Text(label)
+                        .font(.caption2)
+                }
             }
-            .frame(width: 56, height: 56)
+            .frame(width: sizeClass == .compact ? 44 : 56, height: sizeClass == .compact ? 44 : 56)
             .foregroundStyle(isSelected ? color : .white.opacity(0.85))
             .background(
                 RoundedRectangle(cornerRadius: 12)
@@ -88,11 +166,13 @@ struct ToolPaletteView: View {
             VStack(spacing: 2) {
                 Image(systemName: activeShape?.systemImage ?? "square.on.circle")
                     .font(.system(size: 22, weight: .semibold))
-                Text(activeShape?.displayName ?? "Shapes")
-                    .font(.caption2)
-                    .lineLimit(1)
+                if sizeClass != .compact {
+                    Text(activeShape?.displayName ?? "Shapes")
+                        .font(.caption2)
+                        .lineLimit(1)
+                }
             }
-            .frame(width: 64, height: 56)
+            .frame(width: sizeClass == .compact ? 44 : 64, height: sizeClass == .compact ? 44 : 56)
             .foregroundStyle(isSelected ? .orange : .white.opacity(0.85))
             .background(
                 RoundedRectangle(cornerRadius: 12)

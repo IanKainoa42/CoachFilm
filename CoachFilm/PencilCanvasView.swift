@@ -58,6 +58,8 @@ struct PencilCanvasView: UIViewRepresentable {
     var onUserBeganDrawing: () -> Void = {}
     var onUserEndedDrawing: (PKDrawing) -> Void = { _ in }
 
+    var onDrawingDidChange: ((PKDrawing) -> Void)?
+
     func makeUIView(context: Context) -> PKCanvasView {
         canvas.drawingPolicy = .anyInput
         canvas.backgroundColor = .clear
@@ -90,7 +92,7 @@ struct PencilCanvasView: UIViewRepresentable {
         }
 
         func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
-            // Note: In a production app, we'd handle debounced incremental updates.
+            parent.onDrawingDidChange?(canvasView.drawing)
         }
 
         func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) {

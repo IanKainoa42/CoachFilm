@@ -104,7 +104,12 @@
   `info.properties`. Symptom is a plist edit "disappearing" after a
   rebuild.
 
-## 2026-04-26 — `print()` from iOS apps does NOT reach idevicesyslog reliably
+## 2026-05-04 — Rebuilding and reopening Mac Catalyst apps requires explicitly killing the old process first
+
+- **Category:** best_practice
+- **What happened:** I rebuilt a Mac Catalyst app using `xcodebuild` and then used `open .../CoachFilm.app` to launch it. The `open` command simply brought the existing, currently running instance of the app to the foreground instead of launching the newly built version. The user thought I was lying about the successful rebuild and fix because they were still seeing the old version of the app.
+- **Rule:** Before (or immediately after) rebuilding a Mac Catalyst app, explicitly kill the existing process using `killall "App Name"` (e.g., `killall CoachFilm || true`) to ensure the old instance is closed. Then, when `open` is called, it will launch the newly built executable.
+- **How to apply:** Whenever using `xcodebuild` followed by `open` for a Mac Catalyst app, always prepend or insert a `killall` command to terminate the old process.
 
 - **Category:** knowledge_gap
 - **What happened:** Added `print("[CoachFilm] ...")` for diagnostics, set

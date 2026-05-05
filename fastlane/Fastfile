@@ -21,4 +21,34 @@ platform :ios do
       team_id: "WC46K49VFA"
     )
   end
+
+  desc "Push a new beta build to TestFlight"
+  lane :beta do
+    project_root = File.expand_path("..", Dir.pwd)
+    
+    # Ensure the project file is up to date
+    sh("cd #{project_root} && xcodegen generate")
+    
+    # Increment the build number
+    increment_build_number(xcodeproj: File.join(project_root, "CoachFilm.xcodeproj"))
+
+    # Build the app
+    gym(
+      project: File.join(project_root, "CoachFilm.xcodeproj"),
+      scheme: "CoachFilm",
+      export_method: "app-store",
+      export_team_id: "WC46K49VFA",
+      export_options: {
+        method: "app-store",
+        provisioningProfiles: {
+          "com.ianrichardson.coachfilm": "com.ianrichardson.coachfilm AppStore"
+        },
+        signingStyle: "manual",
+        teamID: "WC46K49VFA"
+      }
+    )
+    
+    # Upload to TestFlight
+    upload_to_testflight
+  end
 end

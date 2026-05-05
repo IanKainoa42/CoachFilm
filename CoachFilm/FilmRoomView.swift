@@ -5,24 +5,19 @@ import UniformTypeIdentifiers
 import AVKit
 
 struct FilmRoomView: View {
-    @StateObject private var player = PlayerViewModel()
-    @StateObject private var settings = GestureSettings()
-    @StateObject private var annotations = AnnotationStore()
+    @ObservedObject private var appState = AppState.shared
+    
+    @ObservedObject private var player = AppState.shared.player
+    @ObservedObject private var settings = AppState.shared.settings
+    @ObservedObject private var annotations = AppState.shared.annotations
 
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     @State private var canvas = PKCanvasView()
-    @State private var selectedTool: DrawingTool = .yellowPen
     @State private var lastTool: DrawingTool = .yellowPen
     @State private var lastInkColor: UIColor = .systemYellow
-    @State private var isDrawingEnabled: Bool = true
-
-    @State private var isLiveMode: Bool = false
-    @State private var canvasOpacity: Double = 1.0
-    @State private var shapeOpacity: Double = 1.0
 
     @State private var activeAnnotationID: UUID? = nil
-    @State private var displayShapes: [ShapeAnnotation] = []
     @State private var inputStartTime: Double? = nil
 
     @State private var pickerItem: PhotosPickerItem?
@@ -32,11 +27,11 @@ struct FilmRoomView: View {
     @State private var importError: String?
 
     private var pencilKitDrawingEnabled: Bool {
-        isDrawingEnabled && !selectedTool.isShape
+        appState.isDrawingEnabled && !appState.selectedTool.isShape
     }
 
     private var activeShapeTool: ShapeTool? {
-        isDrawingEnabled ? selectedTool.shapeTool : nil
+        appState.isDrawingEnabled ? appState.selectedTool.shapeTool : nil
     }
 
     var body: some View {
@@ -49,7 +44,7 @@ struct FilmRoomView: View {
 
                 PencilCanvasView(
                     canvas: $canvas,
-                    tool: selectedTool,
+                    tool: appState.selectedTool,
                     isDrawingEnabled: pencilKitDrawingEnabled,
                     onPencilDoubleTap: { handle(settings.doubleTapAction) },
                     onPencilSqueeze:   { handle(settings.squeezeAction) },
@@ -58,13 +53,16 @@ struct FilmRoomView: View {
                     onUserBeganDrawing: { beginInputSession() },
                     onUserEndedDrawing: { drawing in
                         commitDrawing(drawing)
+                    },
+                    onDrawingDidChange: { drawing in
+                        appState.activeDrawing = drawing
                     }
                 )
-                .opacity(canvasOpacity)
+                .opacity(appState.canvasOpacity)
                 .ignoresSafeArea()
 
                 ShapeCanvasView(
-                    displayShapes: displayShapes,
+                    displayShapes: appState.activeShapes,
                     activeTool: activeShapeTool,
                     color: lastInkColor,
                     onBeganInput: { beginInputSession() },
@@ -72,32 +70,44 @@ struct FilmRoomView: View {
                         commitShape(shape)
                     }
                 )
-                .opacity(shapeOpacity)
+                .opacity(appState.shapeOpacity)
                 .ignoresSafeArea()
             }
 
             VStack {
                 HStack(alignment: .top) {
-                    HStack(spacing: 12) {
-                        sourceMenu
-                        actionsMenu
-                    }
-                    .padding(.leading, 16)
+                    sourceMenu
+                        .padding(.leading, 16)
                     
                     Spacer()
                     
                     if sizeClass != .compact {
                         ToolPaletteView(
-                            selectedTool: $selectedTool,
-                            isDrawingEnabled: $isDrawingEnabled,
-                            isLiveMode: $isLiveMode,
+                            selectedTool: $appState.selectedTool,
+                            isDrawingEnabled: $appState.isDrawingEnabled,
+                            isLiveMode: $appState.isLiveMode,
                             onClear: clearEverything
                         )
                         Spacer()
                     }
                     
-                    settingsButton
-                        .padding(.trailing, 16)
+                    HStack(spacing: 12) {
+                        // AirPlay / Screen Mirroring
+                        AirPlayView()
+                            .frame(width: 56, height: 56)
+                            .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.1), lineWidth: 1))
+                        
+                        // Share Video
+                        if let url = (player.player.currentItem?.asset as? AVURLAsset)?.url {
+                            ShareLink(item: url) {
+                                cornerIcon("square.and.arrow.up")
+                            }
+                        }
+                        
+                        settingsButton
+                    }
+                    .padding(.trailing, 16)
                 }
                 .padding(.top, 12)
 
@@ -114,9 +124,9 @@ struct FilmRoomView: View {
                     HStack {
                         Spacer()
                         ToolPaletteView(
-                            selectedTool: $selectedTool,
-                            isDrawingEnabled: $isDrawingEnabled,
-                            isLiveMode: $isLiveMode,
+                            selectedTool: $appState.selectedTool,
+                            isDrawingEnabled: $appState.isDrawingEnabled,
+                            isLiveMode: $appState.isLiveMode,
                             onClear: clearEverything
                         )
                         .padding(.trailing, 16)
@@ -140,7 +150,7 @@ struct FilmRoomView: View {
             if inputStartTime != nil { return }
             loadIntoCanvas(annotationID: newID)
         }
-        .onChange(of: selectedTool) { oldValue, newValue in
+        .onChange(of: appState.selectedTool) { oldValue, newValue in
             if oldValue != newValue && oldValue != .eraser && !oldValue.isShape {
                 lastTool = oldValue
             }
@@ -194,8 +204,9 @@ struct FilmRoomView: View {
                 player.loadSampleVideo()
                 annotations.clearAll()
                 activeAnnotationID = nil
-                displayShapes = []
+                appState.activeShapes = []
                 canvas.drawing = PKDrawing()
+                appState.activeDrawing = PKDrawing()
             } label: {
                 Label("Sample", systemImage: "film")
             }
@@ -203,34 +214,6 @@ struct FilmRoomView: View {
             cornerIcon("tray.and.arrow.down.fill")
         }
         .accessibilityLabel("Open video source")
-    }
-
-    private var actionsMenu: some View {
-        Menu {
-            // AirPlay / Screen Mirroring
-            ControlGroup {
-                AirPlayView()
-                    .frame(width: 44, height: 44)
-            }
-            
-            // Share Video
-            if let url = (player.player.currentItem?.asset as? AVURLAsset)?.url {
-                ShareLink(item: url) {
-                    Label("Share Video", systemImage: "square.and.arrow.up")
-                }
-            }
-            
-            Divider()
-            
-            Button(role: .destructive) {
-                clearEverything()
-            } label: {
-                Label("Clear All Drawings", systemImage: "trash")
-            }
-        } label: {
-            cornerIcon("ellipsis.circle.fill")
-        }
-        .accessibilityLabel("Additional actions")
     }
 
     private var settingsButton: some View {
@@ -263,15 +246,16 @@ struct FilmRoomView: View {
     private func loadIntoCanvas(annotationID: UUID?) {
         if let id = annotationID, let ann = annotations.annotation(id: id) {
             canvas.drawing = ann.drawing
-            displayShapes = ann.shapes
+            appState.activeShapes = ann.shapes
         } else {
             canvas.drawing = PKDrawing()
-            displayShapes = []
+            appState.activeShapes = []
         }
+        appState.activeDrawing = canvas.drawing
     }
 
     private func beginInputSession() {
-        if isLiveMode {
+        if appState.isLiveMode {
             inputStartTime = player.currentTime
             return
         }
@@ -286,15 +270,16 @@ struct FilmRoomView: View {
     }
 
     private func commitDrawing(_ drawing: PKDrawing) {
-        if isLiveMode {
+        if appState.isLiveMode {
             Task {
                 try? await Task.sleep(for: .seconds(5))
                 withAnimation(.easeInOut(duration: 1.5)) {
-                    canvasOpacity = 0
+                    appState.canvasOpacity = 0
                 }
                 try? await Task.sleep(for: .seconds(1.5))
                 canvas.drawing = PKDrawing()
-                canvasOpacity = 1.0
+                appState.activeDrawing = PKDrawing()
+                appState.canvasOpacity = 1.0
             }
             inputStartTime = nil
             return
@@ -316,16 +301,16 @@ struct FilmRoomView: View {
     }
 
     private func commitShape(_ shape: ShapeAnnotation) {
-        if isLiveMode {
-            displayShapes.append(shape)
+        if appState.isLiveMode {
+            appState.activeShapes.append(shape)
             Task {
                 try? await Task.sleep(for: .seconds(5))
                 withAnimation(.easeInOut(duration: 1.5)) {
-                    shapeOpacity = 0
+                    appState.shapeOpacity = 0
                 }
                 try? await Task.sleep(for: .seconds(1.5))
-                displayShapes.removeAll { $0.id == shape.id }
-                shapeOpacity = 1.0
+                appState.activeShapes.removeAll { $0.id == shape.id }
+                appState.shapeOpacity = 1.0
             }
             inputStartTime = nil
             return
@@ -342,7 +327,7 @@ struct FilmRoomView: View {
         }
         annotations.appendShape(for: id, shape: shape)
         if let updated = annotations.annotation(id: id) {
-            displayShapes = updated.shapes
+            appState.activeShapes = updated.shapes
         }
         inputStartTime = nil
         refreshActiveAnnotation(at: player.currentTime)
@@ -352,7 +337,8 @@ struct FilmRoomView: View {
         annotations.clearAll()
         activeAnnotationID = nil
         canvas.drawing = PKDrawing()
-        displayShapes = []
+        appState.activeDrawing = PKDrawing()
+        appState.activeShapes = []
     }
 
     // MARK: - Pencil / gesture action handler
@@ -362,15 +348,15 @@ struct FilmRoomView: View {
         case .off:
             break
         case .toggleEraser:
-            if selectedTool == .eraser {
-                selectedTool = lastTool
+            if appState.selectedTool == .eraser {
+                appState.selectedTool = lastTool
             } else {
-                lastTool = selectedTool
-                selectedTool = .eraser
+                lastTool = appState.selectedTool
+                appState.selectedTool = .eraser
             }
         case .lastTool:
-            let current = selectedTool
-            selectedTool = lastTool
+            let current = appState.selectedTool
+            appState.selectedTool = lastTool
             lastTool = current
         case .undo:
             if let id = activeAnnotationID,
@@ -379,7 +365,7 @@ struct FilmRoomView: View {
                 ann.shapes.removeLast()
                 annotations.setShapes(for: id, shapes: ann.shapes)
                 if let refreshed = annotations.annotation(id: id) {
-                    displayShapes = refreshed.shapes
+                    appState.activeShapes = refreshed.shapes
                 }
             } else {
                 canvas.undoManager?.undo()
@@ -393,7 +379,7 @@ struct FilmRoomView: View {
         case .stepBackward:
             player.stepBackward()
         case .toggleDrawMode:
-            isDrawingEnabled.toggle()
+            appState.isDrawingEnabled.toggle()
         case .showSettings:
             showSettingsSheet = true
         }
@@ -435,8 +421,9 @@ struct FilmRoomView: View {
     private func resetForNewVideo() {
         annotations.clearAll()
         activeAnnotationID = nil
-        displayShapes = []
+        appState.activeShapes = []
         canvas.drawing = PKDrawing()
+        appState.activeDrawing = PKDrawing()
     }
 }
 

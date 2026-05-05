@@ -67,6 +67,10 @@ struct PencilCanvasView: UIViewRepresentable {
         canvas.delegate = context.coordinator
         canvas.tool = tool.pkTool
         
+        // Disable internal zooming to let the parent ZoomableContainer handle it
+        canvas.minimumZoomScale = 1.0
+        canvas.maximumZoomScale = 1.0
+        
         // Add gesture recognizers for shortcuts
         let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTwoFingerTap))
         doubleTap.numberOfTouchesRequired = 2

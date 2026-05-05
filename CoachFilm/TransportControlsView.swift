@@ -8,7 +8,7 @@ struct TransportControlsView: View {
     @State private var volumeTimer: Timer?
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 12) {
             HStack(spacing: 12) {
                 Text(timeString(viewModel.currentTime))
                     .font(.caption.monospacedDigit())
@@ -59,7 +59,7 @@ struct TransportControlsView: View {
             }
 
             JogWheelView(viewModel: viewModel)
-                .padding(.top, 4)
+                .padding(.top, 8)
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 12)

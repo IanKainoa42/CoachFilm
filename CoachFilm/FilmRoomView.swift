@@ -39,38 +39,40 @@ struct FilmRoomView: View {
             Color.black.ignoresSafeArea()
 
             ZStack {
-                VideoPlayerView(player: player.player)
-                    .ignoresSafeArea()
+                ZoomableContainer {
+                    ZStack {
+                        VideoPlayerView(player: player.player)
 
-                PencilCanvasView(
-                    canvas: $canvas,
-                    tool: appState.selectedTool,
-                    isDrawingEnabled: pencilKitDrawingEnabled,
-                    onPencilDoubleTap: { handle(settings.doubleTapAction) },
-                    onPencilSqueeze:   { handle(settings.squeezeAction) },
-                    onTwoFingerTap:    { player.togglePlayPause() },
-                    onTwoFingerSwipeUp: { clearEverything() },
-                    onUserBeganDrawing: { beginInputSession() },
-                    onUserEndedDrawing: { drawing in
-                        commitDrawing(drawing)
-                    },
-                    onDrawingDidChange: { drawing in
-                        appState.activeDrawing = drawing
-                    }
-                )
-                .opacity(appState.canvasOpacity)
-                .ignoresSafeArea()
+                        PencilCanvasView(
+                            canvas: $canvas,
+                            tool: appState.selectedTool,
+                            isDrawingEnabled: pencilKitDrawingEnabled,
+                            onPencilDoubleTap: { handle(settings.doubleTapAction) },
+                            onPencilSqueeze:   { handle(settings.squeezeAction) },
+                            onTwoFingerTap:    { player.togglePlayPause() },
+                            onTwoFingerSwipeUp: { clearEverything() },
+                            onUserBeganDrawing: { beginInputSession() },
+                            onUserEndedDrawing: { drawing in
+                                commitDrawing(drawing)
+                            },
+                            onDrawingDidChange: { drawing in
+                                appState.activeDrawing = drawing
+                            }
+                        )
+                        .opacity(appState.canvasOpacity)
 
-                ShapeCanvasView(
-                    displayShapes: appState.activeShapes,
-                    activeTool: activeShapeTool,
-                    color: lastInkColor,
-                    onBeganInput: { beginInputSession() },
-                    onCommit: { shape in
-                        commitShape(shape)
+                        ShapeCanvasView(
+                            displayShapes: appState.activeShapes,
+                            activeTool: activeShapeTool,
+                            color: lastInkColor,
+                            onBeganInput: { beginInputSession() },
+                            onCommit: { shape in
+                                commitShape(shape)
+                            }
+                        )
+                        .opacity(appState.shapeOpacity)
                     }
-                )
-                .opacity(appState.shapeOpacity)
+                }
                 .ignoresSafeArea()
             }
 

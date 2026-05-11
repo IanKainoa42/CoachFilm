@@ -32,15 +32,27 @@ targets:
         UIDeviceFamily:
           - 1
           - 2
-        CFBundleDisplayName: CoachFilm
+        CFBundleDisplayName: vid-e-note
         CFBundleIconName: AppIcon
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleExternalDisplayNonInteractive:
+              - UISceneConfigurationName: "External Display"
+                UISceneDelegateClassName: "$(PRODUCT_MODULE_NAME).ExternalDisplaySceneDelegate"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ianrichardson.coachfilm
         VERSIONING_SYSTEM: apple-generic
-        CODE_SIGN_STYLE: Manual
-        CODE_SIGN_IDENTITY: "Apple Distribution"
-        PROVISIONING_PROFILE_SPECIFIER: "com.ianrichardson.coachfilm AppStore"
         MARKETING_VERSION: "1.0"
-        CURRENT_PROJECT_VERSION: "2"
+        CURRENT_PROJECT_VERSION: "4"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+      configs:
+        Debug:
+          CODE_SIGN_STYLE: Automatic
+          CODE_SIGN_IDENTITY: "Apple Development"
+          PROVISIONING_PROFILE_SPECIFIER: ""
+        Release:
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: "Apple Distribution"
+          PROVISIONING_PROFILE_SPECIFIER: "com.ianrichardson.coachfilm AppStore"

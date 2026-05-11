@@ -1,5 +1,118 @@
 # CoachFilm Learnings
 
+## 2026-05-10 — In-app AVRoutePickerView ≠ screen mirroring (AirPlay to Mac fails for video)
+
+- **Category:** knowledge_gap
+- **What happened:** Built an in-app AirPlay button using `AVRoutePickerView` and
+  wired the scene manifest for `UIWindowSceneSessionRoleExternalDisplayNonInteractive`
+  so a `CleanFeedView` would appear on a second screen. User AirPlay'd to a
+  Mac Studio / MacBook Pro AirPlay Receiver and got audio only — no video,
+  no second-scene callback fired. First "fix" was to set
+  `player.allowsExternalPlayback = false`, which made it worse (now zero
+  video, since the AVPlayer route only carries audio when external playback
+  is off).
+- **Rule:** There are two completely different "AirPlay" paths on iOS:
+  1. **`AVRoutePickerView`** routes the **AVPlayer** (audio +, when
+     `allowsExternalPlayback = true`, an H.264 video stream). Works on Apple
+     TV. **Mac AirPlay Receiver** routinely accepts the audio but not the
+     video stream — there's no app-side fix.
+  2. **Control Center → Screen Mirroring** mirrors the iPad's framebuffer
+     to the receiver. Works on Mac AirPlay Receiver. The app can't trigger
+     this path — only the user can.
+  
+  And `UIWindowSceneSessionRoleExternalDisplayNonInteractive` only fires
+  for a true second `UIScreen` (HDMI, USB-C, some Apple TV configs). It
+  does NOT fire for AirPlay to a Mac. The scene manifest is fine to keep
+  in place for HDMI/Apple TV scenarios, but it doesn't solve the Mac case.
+- **How to apply:** If the user wants "show iPad video + annotations on
+  Mac," tell them to use Control Center → Screen Mirroring, not the in-app
+  AirPlay button. Don't disable `allowsExternalPlayback` thinking it
+  "forces" mirroring — it doesn't. Leave it at the default `true` so the
+  in-app button at least works for Apple TV users.
+
+## 2026-05-10 — CAKeyframeAnimation .discrete mode requires keyTimes.count = values.count + 1
+
+- **Category:** knowledge_gap
+- **What happened:** Shipped a CAKeyframeAnimation with
+  `calculationMode = .discrete`, 2 values `[1.0, 0.0]`, and 2 matching
+  keyTimes `[0.0, 0.3]` to animate an overlay layer's opacity. On the
+  exported MP4 the overlay appeared on time but never hid — the trailing
+  `0.0` value was silently ignored. Took a user round-trip to notice.
+- **Rule:** For `.discrete` calculationMode, **`keyTimes.count` must
+  equal `values.count + 1`**. The extra trailing keyTime caps the last
+  value's range. Equal-count arrays cause Core Animation to drop the
+  trailing value with no warning. (For `.linear` / `.cubic` they should
+  match; for `.paced` keyTimes is ignored entirely.) Always append a
+  final `NSNumber(value: 1.0)` keyTime when building variable-length
+  discrete-mode keyframe animations.
+- **How to apply:** Any time-windowed CALayer visibility built with
+  `CAKeyframeAnimation` + `.discrete` — review the build pattern and
+  count keyTimes vs values. If overlays show but never hide, this is
+  the first thing to check.
+
+## 2026-05-10 — AVVideoCompositionCoreAnimationTool: prefer two CABasicAnimations over one fractional-keyTime CAKeyframeAnimation
+
+- **Category:** correction
+- **What happened:** Built annotated MP4 export using
+  `AVVideoCompositionCoreAnimationTool` + a per-annotation CALayer + a
+  CAKeyframeAnimation on `opacity` with 6 values and 6 fractional keyTimes
+  (`[0, start-ε, start, end, end+ε, 1.0]`) for time-windowing. Exports
+  succeeded but no annotations appeared on the output MP4. The
+  discriminator (set `layer.opacity = 1.0` unconditionally, no animation)
+  confirmed the rendering pipeline was fine — the animation itself was the
+  bug. Root cause: when an annotation starts at video t=0, `start = 0` →
+  `keyTimes[0] = 0.0` and `keyTimes[1] = max(0, 0 - 0.0001) = 0.0`, so two
+  consecutive keyTimes were identical. Core Animation silently dropped the
+  animation, layer stayed at its initial `opacity = 0`.
+- **Rule:** For time-windowed CALayer visibility in
+  `AVVideoCompositionCoreAnimationTool`, use two `CABasicAnimation`s with
+  absolute beginTimes (`AVCoreAnimationBeginTimeAtZero + startSeconds` /
+  `AVCoreAnimationBeginTimeAtZero + endSeconds`), `duration = 0.001`,
+  `fillMode = .forwards`, `isRemovedOnCompletion = false`, and start the
+  layer at `opacity = 0`. Each animation toggles the value at an absolute
+  point in the video timeline — no fractional keyTimes, no collapse cases.
+- **How to apply:** Any AVFoundation Core-Animation overlay that needs to
+  appear during `[startTime, endTime]` of an exported video. The
+  collapse-on-zero failure mode is silent — Core Animation won't print
+  any warning — and the symptom looks identical to a rendering bug, so
+  always run the always-on-opacity discriminator first to split the two.
+
+## 2026-05-10 — Re-regression of the pendingCommit fix (was lost in c361551)
+
+- **Category:** correction
+- **What happened:** Commit `4b5d1e5` (2026-04-26) introduced the deferred-commit
+  pattern in `PencilCanvasView` — `canvasViewDidEndUsingTool` sets
+  `pendingCommit = true` and the actual `onUserEndedDrawing` call happens in
+  the next `canvasViewDrawingDidChange`. Commit `c361551` (2026-05-04, "color
+  picker refactor") rewrote the Coordinator and deleted the pendingCommit
+  flag along with `canvasViewDidEndUsingTool`. A later edit re-introduced
+  `canvasViewDidEndUsingTool` with the SYNC read of `canvasView.drawing` the
+  earlier learning explicitly warned against. The bug stayed latent until a
+  flow exercised drawing on a fresh empty annotation; under the new
+  edge-rails UI the user hit it immediately.
+- **Rule:** The pendingCommit pattern in `PencilCanvasView.Coordinator` is
+  load-bearing — DO NOT remove `pendingCommit`, DO NOT read `canvasView.drawing`
+  from `canvasViewDidEndUsingTool`, DO NOT collapse the two delegate
+  callbacks into one. Any refactor touching `PencilCanvasView` must preserve:
+  ```swift
+  private var pendingCommit = false
+  func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) {
+      pendingCommit = true        // ← do NOT read canvasView.drawing here
+  }
+  func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
+      parent.onDrawingDidChange?(canvasView.drawing)
+      if pendingCommit {
+          pendingCommit = false
+          parent.onUserEndedDrawing(canvasView.drawing)
+      }
+  }
+  ```
+- **How to apply:** Treat `PencilCanvasView.swift` as a Known Fragile Area
+  for any refactor or Jules pass. Reject any diff that removes `pendingCommit`
+  or re-introduces a sync read from `canvasViewDidEndUsingTool`. If the
+  regression happens a third time, codify a PostToolUse hook that greps for
+  `pendingCommit` after edits to `PencilCanvasView.swift`.
+
 ## 2026-04-26 — `.onChange` on representable state can wipe in-progress UIKit gestures
 
 - **Category:** correction

@@ -230,7 +230,7 @@ struct ToolPaletteView: View {
     }
 }
 
-private struct ColorPickerGrid: View {
+struct ColorPickerGrid: View {
     let selectedColor: UIColor
     let onSelect: (UIColor) -> Void
     
@@ -264,7 +264,7 @@ private struct ColorPickerGrid: View {
     }
 }
 
-private struct ShapesPopover: View {
+struct ShapesPopover: View {
     @Binding var selectedTool: DrawingTool
     @Binding var isDrawingEnabled: Bool
     let onPick: () -> Void

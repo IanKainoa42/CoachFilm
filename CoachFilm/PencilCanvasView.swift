@@ -66,6 +66,9 @@ struct PencilCanvasView: UIViewRepresentable {
         canvas.isOpaque = false
         canvas.delegate = context.coordinator
         canvas.tool = tool.pkTool
+        // Pin to .light so PencilKit doesn't auto-invert white↔black strokes
+        // against the app's dark UI mode.
+        canvas.overrideUserInterfaceStyle = .light
         
         // Disable internal zooming to let the parent ZoomableContainer handle it
         canvas.minimumZoomScale = 1.0
@@ -90,6 +93,7 @@ struct PencilCanvasView: UIViewRepresentable {
 
     class Coordinator: NSObject, PKCanvasViewDelegate {
         var parent: PencilCanvasView
+        private var pendingCommit = false
 
         init(_ parent: PencilCanvasView) {
             self.parent = parent
@@ -97,12 +101,19 @@ struct PencilCanvasView: UIViewRepresentable {
 
         func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
             parent.onDrawingDidChange?(canvasView.drawing)
+            if pendingCommit {
+                pendingCommit = false
+                parent.onUserEndedDrawing(canvasView.drawing)
+            }
         }
 
         func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) {
-            parent.onUserEndedDrawing(canvasView.drawing)
+            // PencilKit fires this BEFORE the new stroke is committed to
+            // canvas.drawing. Don't read here — set a flag and let the next
+            // drawingDidChange (which fires AFTER commit) deliver the drawing.
+            pendingCommit = true
         }
-        
+
         func canvasViewDidBeginUsingTool(_ canvasView: PKCanvasView) {
             parent.onUserBeganDrawing()
         }

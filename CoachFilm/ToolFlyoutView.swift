@@ -29,8 +29,7 @@ struct ToolFlyoutView: View {
         VStack(alignment: .leading, spacing: 8) {
             sectionLabel("COLOR")
             LazyVGrid(columns: columns, spacing: 8) {
-                ForEach(0..<Theme.Palette.ink.count, id: \.self) { idx in
-                    let swatch = Theme.Palette.ink[idx]
+                ForEach(Theme.Palette.ink, id: \.self) { swatch in
                     let selected = approxEqual(currentColor, swatch)
                     Button {
                         onColorPick(swatch)
@@ -47,6 +46,8 @@ struct ToolFlyoutView: View {
                             )
                     }
                     .buttonStyle(.plain)
+                    .contentShape(Rectangle())
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
         }
@@ -103,8 +104,8 @@ struct ToolFlyoutView: View {
     private func approxEqual(_ a: UIColor, _ b: UIColor) -> Bool {
         var r1: CGFloat = 0, g1: CGFloat = 0, b1: CGFloat = 0, a1: CGFloat = 0
         var r2: CGFloat = 0, g2: CGFloat = 0, b2: CGFloat = 0, a2: CGFloat = 0
-        a.getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
-        b.getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
+        guard a.getRed(&r1, green: &g1, blue: &b1, alpha: &a1),
+              b.getRed(&r2, green: &g2, blue: &b2, alpha: &a2) else { return false }
         return abs(r1 - r2) < 0.01 && abs(g1 - g2) < 0.01
             && abs(b1 - b2) < 0.01 && abs(a1 - a2) < 0.01
     }

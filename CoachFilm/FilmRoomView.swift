@@ -26,8 +26,18 @@ struct FilmRoomView: View {
     @State private var showSettingsSheet = false
     @State private var importError: String?
 
+    // Phase 3 preferences + customize
+    @ObservedObject private var prefs = AppState.shared.prefs
+
+    // Flyout state (replaces showRailColors — landscape + portrait share this)
+    @State private var showPenFlyout = false
+    @State private var showHighlightFlyout = false
+    @State private var showColorFlyout = false
+
+    // Auto-dim: tracks whether user is actively drawing
+    @State private var isUserDrawing = false
+
     // Rail popovers (landscape)
-    @State private var showRailColors = false
     @State private var showRailShapes = false
 
     // Annotated-MP4 export state
@@ -53,6 +63,20 @@ struct FilmRoomView: View {
     @State private var liveSnapshots: [LiveSnapshot] = []
 
     private static let speedSteps: [Float] = [0.25, 0.5, 1.0, 1.5, 2.0]
+
+    /// Canonical list of hideable tool IDs used by both the rail filter and the customize drawer.
+    private static let hideableTools: [(id: String, icon: String, label: String)] = [
+        ("live",      "flame.fill",           "Live"),
+        ("color",     "circle.fill",          "Color"),
+        ("pen",       "pencil.tip",           "Pen"),
+        ("highlight", "highlighter",          "Highlight"),
+        ("eraser",    "eraser",               "Eraser"),
+        ("shapes",    "square.on.circle",     "Shapes"),
+        ("clear",     "trash",               "Clear"),
+        ("undo",      "arrow.uturn.backward", "Undo"),
+        ("redo",      "arrow.uturn.forward",  "Redo"),
+        ("speed",     "timer",               "Speed"),
+    ]
 
     private var pencilKitDrawingEnabled: Bool {
         appState.isDrawingEnabled && !appState.selectedTool.isShape
@@ -180,12 +204,13 @@ struct FilmRoomView: View {
                         canvas: $canvas,
                         tool: appState.selectedTool,
                         isDrawingEnabled: pencilKitDrawingEnabled,
+                        strokeSize: prefs.strokeSize,
                         onPencilDoubleTap: { handle(settings.doubleTapAction) },
                         onPencilSqueeze:   { handle(settings.squeezeAction) },
                         onTwoFingerTap:    { player.togglePlayPause() },
                         onTwoFingerSwipeUp: { clearEverything() },
-                        onUserBeganDrawing: { beginInputSession() },
-                        onUserEndedDrawing: { drawing in commitDrawing(drawing) },
+                        onUserBeganDrawing: { beginInputSession(); isUserDrawing = true },
+                        onUserEndedDrawing: { drawing in commitDrawing(drawing); isUserDrawing = false },
                         onDrawingDidChange: { drawing in appState.activeDrawing = drawing }
                     )
                     .opacity(appState.canvasOpacity)
@@ -222,21 +247,37 @@ struct FilmRoomView: View {
             Theme.Palette.screenBG.ignoresSafeArea()
             videoCanvasStack.ignoresSafeArea()
             landscapeRailsOverlay
+                .opacity(prefs.dimRails && isUserDrawing ? 0.18 : 1.0)
+                .animation(.easeOut(duration: 0.15), value: isUserDrawing)
+
+            // Customize drawer slides in from trailing edge
+            if appState.isCustomizing {
+                HStack {
+                    Spacer()
+                    CustomizeDrawerView(
+                        prefs: prefs,
+                        allHideableTools: Self.hideableTools
+                    )
+                    .transition(.move(edge: .trailing))
+                }
+                .ignoresSafeArea()
+            }
         }
+        .animation(.easeInOut(duration: 0.25), value: appState.isCustomizing)
     }
 
     private var landscapeRailsOverlay: some View {
         ZStack(alignment: .top) {
             HStack(spacing: 0) {
-                leftRail
-                    .padding(.leading, 8)
-                    .padding(.vertical, 16)
-
-                Spacer(minLength: 0)
-
-                rightRail
-                    .padding(.trailing, 8)
-                    .padding(.vertical, 16)
+                if prefs.lefty {
+                    rightRail.padding(.leading, 8).padding(.vertical, 16)
+                    Spacer(minLength: 0)
+                    leftRail.padding(.trailing, 8).padding(.vertical, 16)
+                } else {
+                    leftRail.padding(.leading, 8).padding(.vertical, 16)
+                    Spacer(minLength: 0)
+                    rightRail.padding(.trailing, 8).padding(.vertical, 16)
+                }
             }
 
             VStack {
@@ -247,18 +288,51 @@ struct FilmRoomView: View {
                 )
                 .padding(.top, 18)
 
+                if appState.isCustomizing {
+                    customizeBannerPill
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+
                 Spacer()
 
                 RailsTransportView(viewModel: player, annotations: annotations)
-                    .padding(.horizontal, Theme.Metrics.railWidth + 24)
+                    .padding(.horizontal, prefs.railSize.width + 24)
                     .padding(.bottom, 16)
             }
         }
     }
 
+    private var customizeBannerPill: some View {
+        HStack(spacing: 10) {
+            Text("Customize — long-press to hide tools")
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .tracking(0.5)
+                .foregroundStyle(Theme.Palette.txt)
+            Spacer()
+            Button {
+                withAnimation { appState.isCustomizing = false }
+            } label: {
+                Text("Done")
+                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(.black)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Theme.Palette.accent, in: RoundedRectangle(cornerRadius: 8))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .glassSurface(cornerRadius: Theme.Metrics.pillRadius)
+        .padding(.top, 8)
+    }
+
     private var leftRail: some View {
-        EdgeRailView {
-            // Import (Menu)
+        EdgeRailView(
+            width: prefs.railSize.width,
+            onLongPress: { withAnimation { appState.isCustomizing = true } }
+        ) {
+            // Import (Menu — always visible, not hideable)
             Menu {
                 Button { showPhotosPicker = true } label: {
                     Label("Photos", systemImage: "photo.on.rectangle")
@@ -292,87 +366,168 @@ struct FilmRoomView: View {
 
             railSpacer
 
-            // Live
-            RailTile(
-                systemImage: "flame.fill",
-                style: appState.isLiveMode ? .live : .neutral,
-                isPulsing: appState.isLiveMode
-            ) {
-                appState.isLiveMode.toggle()
+            // Live (hideable)
+            if !prefs.hiddenTools.contains("live") {
+                RailTile(
+                    systemImage: "flame.fill",
+                    style: appState.isLiveMode ? .live : .neutral,
+                    isPulsing: appState.isLiveMode,
+                    isCustomizing: appState.isCustomizing,
+                    onHide: { prefs.hiddenTools.insert("live") },
+                    wobblePhase: 0.0
+                ) {
+                    appState.isLiveMode.toggle()
+                }
             }
 
-            // Color swatch
-            colorSwatchTile
-
-            // Pen
-            RailTile(
-                systemImage: "pencil.tip",
-                style: isToolSelected(.pen) ? .selected : .neutral
-            ) {
-                appState.selectedTool = .pen(currentInkColor)
-                if !appState.isDrawingEnabled { appState.isDrawingEnabled = true }
+            // Color swatch (hideable)
+            if !prefs.hiddenTools.contains("color") {
+                colorSwatchTile
             }
 
-            // Highlight
-            RailTile(
-                systemImage: "highlighter",
-                style: isToolSelected(.highlighter) ? .selected : .neutral
-            ) {
-                appState.selectedTool = .highlighter(currentInkColor)
-                if !appState.isDrawingEnabled { appState.isDrawingEnabled = true }
+            // Pen (hideable) — opens ToolFlyoutView
+            if !prefs.hiddenTools.contains("pen") {
+                RailTile(
+                    systemImage: "pencil.tip",
+                    style: isToolSelected(.pen) ? .selected : .neutral,
+                    isCustomizing: appState.isCustomizing,
+                    onHide: { prefs.hiddenTools.insert("pen") },
+                    wobblePhase: 0.1
+                ) {
+                    appState.selectedTool = .pen(currentInkColor)
+                    if !appState.isDrawingEnabled { appState.isDrawingEnabled = true }
+                    showPenFlyout = true
+                }
+                .popover(isPresented: $showPenFlyout, arrowEdge: .leading) {
+                    ToolFlyoutView(
+                        currentColor: currentInkColor,
+                        currentSize: prefs.strokeSize,
+                        onColorPick: { color in applyColor(color) },
+                        onSizePick: { size in prefs.strokeSize = size; showPenFlyout = false }
+                    )
+                    .presentationCompactAdaptation(.none)
+                }
             }
 
-            // Eraser
-            RailTile(
-                systemImage: "eraser",
-                style: isToolSelected(.eraser) ? .selected : .neutral
-            ) {
-                appState.selectedTool = .eraser
-                if !appState.isDrawingEnabled { appState.isDrawingEnabled = true }
+            // Highlight (hideable) — opens ToolFlyoutView
+            if !prefs.hiddenTools.contains("highlight") {
+                RailTile(
+                    systemImage: "highlighter",
+                    style: isToolSelected(.highlighter) ? .selected : .neutral,
+                    isCustomizing: appState.isCustomizing,
+                    onHide: { prefs.hiddenTools.insert("highlight") },
+                    wobblePhase: 0.2
+                ) {
+                    appState.selectedTool = .highlighter(currentInkColor)
+                    if !appState.isDrawingEnabled { appState.isDrawingEnabled = true }
+                    showHighlightFlyout = true
+                }
+                .popover(isPresented: $showHighlightFlyout, arrowEdge: .leading) {
+                    ToolFlyoutView(
+                        currentColor: currentInkColor,
+                        currentSize: prefs.strokeSize,
+                        onColorPick: { color in applyColor(color) },
+                        onSizePick: { size in prefs.strokeSize = size; showHighlightFlyout = false }
+                    )
+                    .presentationCompactAdaptation(.none)
+                }
             }
 
-            // Shapes
-            shapesTile
+            // Eraser (hideable)
+            if !prefs.hiddenTools.contains("eraser") {
+                RailTile(
+                    systemImage: "eraser",
+                    style: isToolSelected(.eraser) ? .selected : .neutral,
+                    isCustomizing: appState.isCustomizing,
+                    onHide: { prefs.hiddenTools.insert("eraser") },
+                    wobblePhase: 0.3
+                ) {
+                    appState.selectedTool = .eraser
+                    if !appState.isDrawingEnabled { appState.isDrawingEnabled = true }
+                }
+            }
 
-            // Clear
-            RailTile(systemImage: "trash", style: .danger) {
-                clearEverything()
+            // Shapes (hideable)
+            if !prefs.hiddenTools.contains("shapes") {
+                shapesTile
+            }
+
+            // Clear (hideable)
+            if !prefs.hiddenTools.contains("clear") {
+                RailTile(
+                    systemImage: "trash",
+                    style: .danger,
+                    isCustomizing: appState.isCustomizing,
+                    onHide: { prefs.hiddenTools.insert("clear") },
+                    wobblePhase: 0.5
+                ) {
+                    clearEverything()
+                }
             }
 
             Spacer(minLength: 0)
 
-            // Settings
-            RailTile(systemImage: "gearshape") {
+            // Settings (NOT hideable)
+            RailTile(
+                systemImage: "gearshape",
+                isCustomizing: appState.isCustomizing
+            ) {
                 showSettingsSheet = true
             }
         }
     }
 
     private var rightRail: some View {
-        EdgeRailView {
+        EdgeRailView(
+            width: prefs.railSize.width,
+            onLongPress: { withAnimation { appState.isCustomizing = true } }
+        ) {
             // Share — menu offers original or annotated MP4.
             // (AirPlay button removed — AVRoutePickerView only routes the
             // AVPlayer's video stream, which Mac AirPlay Receivers don't
             // accept. For screen mirroring, the user opens Control Center.)
+            // Not hideable.
             shareTile
 
             railSpacer
 
-            // Undo
-            RailTile(systemImage: "arrow.uturn.backward") {
-                canvas.undoManager?.undo()
+            // Undo (hideable)
+            if !prefs.hiddenTools.contains("undo") {
+                RailTile(
+                    systemImage: "arrow.uturn.backward",
+                    isCustomizing: appState.isCustomizing,
+                    onHide: { prefs.hiddenTools.insert("undo") },
+                    wobblePhase: 0.15
+                ) {
+                    canvas.undoManager?.undo()
+                }
             }
 
-            // Redo
-            RailTile(systemImage: "arrow.uturn.forward") {
-                canvas.undoManager?.redo()
+            // Redo (hideable)
+            if !prefs.hiddenTools.contains("redo") {
+                RailTile(
+                    systemImage: "arrow.uturn.forward",
+                    isCustomizing: appState.isCustomizing,
+                    onHide: { prefs.hiddenTools.insert("redo") },
+                    wobblePhase: 0.25
+                ) {
+                    canvas.undoManager?.redo()
+                }
             }
 
             Spacer(minLength: 0)
 
-            // Speed
-            RailTile(systemImage: nil, customLabel: speedLabel) {
-                cycleSpeed()
+            // Speed (hideable)
+            if !prefs.hiddenTools.contains("speed") {
+                RailTile(
+                    systemImage: nil,
+                    customLabel: speedLabel,
+                    isCustomizing: appState.isCustomizing,
+                    onHide: { prefs.hiddenTools.insert("speed") },
+                    wobblePhase: 0.35
+                ) {
+                    cycleSpeed()
+                }
             }
         }
     }
@@ -383,7 +538,7 @@ struct FilmRoomView: View {
 
     private var colorSwatchTile: some View {
         Button {
-            showRailColors = true
+            showColorFlyout = true
         } label: {
             ZStack {
                 Circle()
@@ -399,19 +554,27 @@ struct FilmRoomView: View {
             )
         }
         .buttonStyle(.plain)
-        .popover(isPresented: $showRailColors, arrowEdge: .leading) {
-            ColorPickerGrid(selectedColor: currentInkColor) { color in
-                switch appState.selectedTool {
-                case .pen:
-                    appState.selectedTool = .pen(color)
-                case .highlighter:
-                    appState.selectedTool = .highlighter(color)
-                default:
-                    appState.selectedTool = .pen(color)
+        .overlay(alignment: .topLeading) {
+            if appState.isCustomizing {
+                Button(action: { prefs.hiddenTools.insert("color") }) {
+                    Text("−")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(.black)
+                        .frame(width: 18, height: 18)
+                        .background(Theme.Palette.accent, in: Circle())
                 }
-                lastInkColor = color
-                showRailColors = false
+                .buttonStyle(.plain)
+                .offset(x: -5, y: -5)
             }
+        }
+        .popover(isPresented: $showColorFlyout, arrowEdge: .leading) {
+            ToolFlyoutView(
+                currentColor: currentInkColor,
+                currentSize: prefs.strokeSize,
+                onColorPick: { color in applyColor(color); showColorFlyout = false },
+                onSizePick: { size in prefs.strokeSize = size; showColorFlyout = false }
+            )
+            .presentationCompactAdaptation(.none)
         }
     }
 
@@ -454,7 +617,10 @@ struct FilmRoomView: View {
         let isSelected = activeShape != nil && appState.isDrawingEnabled
         return RailTile(
             systemImage: activeShape?.systemImage ?? "square.on.circle",
-            style: isSelected ? .selected : .neutral
+            style: isSelected ? .selected : .neutral,
+            isCustomizing: appState.isCustomizing,
+            onHide: { prefs.hiddenTools.insert("shapes") },
+            wobblePhase: 0.4
         ) {
             showRailShapes = true
         }
@@ -469,6 +635,15 @@ struct FilmRoomView: View {
 
     private var currentInkColor: UIColor {
         appState.selectedTool.inkColor ?? lastInkColor
+    }
+
+    private func applyColor(_ color: UIColor) {
+        switch appState.selectedTool {
+        case .pen:        appState.selectedTool = .pen(color)
+        case .highlighter: appState.selectedTool = .highlighter(color)
+        default:          appState.selectedTool = .pen(color)
+        }
+        lastInkColor = color
     }
 
     private func isToolSelected(_ kind: SelectableTool) -> Bool {
@@ -636,6 +811,16 @@ struct FilmRoomView: View {
             ) {
                 appState.selectedTool = .pen(currentInkColor)
                 if !appState.isDrawingEnabled { appState.isDrawingEnabled = true }
+                showPenFlyout = true
+            }
+            .popover(isPresented: $showPenFlyout) {
+                ToolFlyoutView(
+                    currentColor: currentInkColor,
+                    currentSize: prefs.strokeSize,
+                    onColorPick: { color in applyColor(color) },
+                    onSizePick: { size in prefs.strokeSize = size; showPenFlyout = false }
+                )
+                .presentationCompactAdaptation(.none)
             }
 
             dockTile(
@@ -645,6 +830,16 @@ struct FilmRoomView: View {
             ) {
                 appState.selectedTool = .highlighter(currentInkColor)
                 if !appState.isDrawingEnabled { appState.isDrawingEnabled = true }
+                showHighlightFlyout = true
+            }
+            .popover(isPresented: $showHighlightFlyout) {
+                ToolFlyoutView(
+                    currentColor: currentInkColor,
+                    currentSize: prefs.strokeSize,
+                    onColorPick: { color in applyColor(color) },
+                    onSizePick: { size in prefs.strokeSize = size; showHighlightFlyout = false }
+                )
+                .presentationCompactAdaptation(.none)
             }
 
             dockColorTile
@@ -760,7 +955,7 @@ struct FilmRoomView: View {
 
     private var dockColorTile: some View {
         Button {
-            showRailColors = true
+            showColorFlyout = true
         } label: {
             VStack(spacing: 4) {
                 Circle()
@@ -781,19 +976,14 @@ struct FilmRoomView: View {
             )
         }
         .buttonStyle(.plain)
-        .popover(isPresented: $showRailColors) {
-            ColorPickerGrid(selectedColor: currentInkColor) { color in
-                switch appState.selectedTool {
-                case .pen:
-                    appState.selectedTool = .pen(color)
-                case .highlighter:
-                    appState.selectedTool = .highlighter(color)
-                default:
-                    appState.selectedTool = .pen(color)
-                }
-                lastInkColor = color
-                showRailColors = false
-            }
+        .popover(isPresented: $showColorFlyout) {
+            ToolFlyoutView(
+                currentColor: currentInkColor,
+                currentSize: prefs.strokeSize,
+                onColorPick: { color in applyColor(color); showColorFlyout = false },
+                onSizePick: { size in prefs.strokeSize = size; showColorFlyout = false }
+            )
+            .presentationCompactAdaptation(.none)
         }
     }
 

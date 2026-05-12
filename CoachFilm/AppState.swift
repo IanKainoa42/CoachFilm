@@ -9,16 +9,20 @@ final class AppState: ObservableObject {
     let player = PlayerViewModel()
     let settings = GestureSettings()
     let annotations = AnnotationStore()
-    
+    let prefs = CustomizePreferences()
+
     @Published var isLiveMode: Bool = false
     @Published var isDrawingEnabled: Bool = true
     @Published var selectedTool: DrawingTool = .yellowPen
-    
+
     @Published var activeDrawing: PKDrawing = PKDrawing()
     @Published var activeShapes: [ShapeAnnotation] = []
-    
+
     @Published var canvasOpacity: Double = 1.0
     @Published var shapeOpacity: Double = 1.0
-    
+
+    @Published var strokeSize: CGFloat = 5
+    @Published var isCustomizing: Bool = false
+
     private init() {}
 }

@@ -45,7 +45,7 @@ final class CustomizePreferences: ObservableObject {
         }
     }
 
-    @Published var strokeSize: CGFloat = 5 {
+    @Published var strokeSize: CGFloat = 6 {
         didSet {
             UserDefaults.standard.set(Double(strokeSize), forKey: "cf.strokeSize")
         }
@@ -75,6 +75,6 @@ final class CustomizePreferences: ObservableObject {
 
         // Load strokeSize
         let saved = UserDefaults.standard.double(forKey: "cf.strokeSize")
-        self.strokeSize = saved > 0 ? CGFloat(saved) : 5.0
+        self.strokeSize = saved > 0 ? CGFloat(saved) : 6.0
     }
 }

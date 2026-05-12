@@ -33,18 +33,21 @@ platform :ios do
     increment_build_number(xcodeproj: File.join(project_root, "CoachFilm.xcodeproj"))
 
     # Build the app
+    # uploadSymbols: false works around macOS 26 OpenRsync incompatibility with
+    # Xcode's -E flag (extended attributes) in IDEDistributionCopyAppleProvidedContentStep
     gym(
       project: File.join(project_root, "CoachFilm.xcodeproj"),
       scheme: "CoachFilm",
-      export_method: "app-store",
+      export_method: "app-store-connect",
       export_team_id: "WC46K49VFA",
       export_options: {
-        method: "app-store",
+        method: "app-store-connect",
         provisioningProfiles: {
           "com.ianrichardson.coachfilm": "com.ianrichardson.coachfilm AppStore"
         },
         signingStyle: "manual",
-        teamID: "WC46K49VFA"
+        teamID: "WC46K49VFA",
+        uploadSymbols: false
       }
     )
     

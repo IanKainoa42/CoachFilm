@@ -21,7 +21,6 @@ final class AppState: ObservableObject {
     @Published var canvasOpacity: Double = 1.0
     @Published var shapeOpacity: Double = 1.0
 
-    @Published var strokeSize: CGFloat = 5
     @Published var isCustomizing: Bool = false
 
     private init() {}

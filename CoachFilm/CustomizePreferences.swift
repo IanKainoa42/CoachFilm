@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-enum RailSize: String, CaseIterable {
+enum RailSize: String, CaseIterable, Sendable {
     case compact
     case normal
     case roomy
@@ -45,6 +45,12 @@ final class CustomizePreferences: ObservableObject {
         }
     }
 
+    @Published var strokeSize: CGFloat = 5 {
+        didSet {
+            UserDefaults.standard.set(Double(strokeSize), forKey: "cf.strokeSize")
+        }
+    }
+
     init() {
         // Load hiddenTools
         if let saved = UserDefaults.standard.array(forKey: "cf.hiddenTools") as? [String] {
@@ -66,5 +72,9 @@ final class CustomizePreferences: ObservableObject {
 
         // Load dimRails
         self.dimRails = UserDefaults.standard.bool(forKey: "cf.dimRails")
+
+        // Load strokeSize
+        let saved = UserDefaults.standard.double(forKey: "cf.strokeSize")
+        self.strokeSize = saved > 0 ? CGFloat(saved) : 5.0
     }
 }

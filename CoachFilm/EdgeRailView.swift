@@ -4,8 +4,14 @@ import SwiftUI
 /// Lays out a column of `RailTile`s (and optional dividers) with a glass background.
 struct EdgeRailView<Content: View>: View {
     let content: Content
+    var width: CGFloat = Theme.Metrics.railWidth
+    var onLongPress: (() -> Void)? = nil
 
-    init(@ViewBuilder content: () -> Content) {
+    init(width: CGFloat = Theme.Metrics.railWidth,
+         onLongPress: (() -> Void)? = nil,
+         @ViewBuilder content: () -> Content) {
+        self.width = width
+        self.onLongPress = onLongPress
         self.content = content()
     }
 
@@ -14,9 +20,13 @@ struct EdgeRailView<Content: View>: View {
             content
         }
         .padding(.vertical, 10)
-        .frame(width: Theme.Metrics.railWidth)
+        .frame(width: width)
         .frame(maxHeight: .infinity)
         .glassSurface(cornerRadius: 18)
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.55)
+                .onEnded { _ in onLongPress?() }
+        )
     }
 }
 
@@ -36,28 +46,58 @@ struct RailTile: View {
     var style: RailTileStyle = .neutral
     var isPulsing: Bool = false
     var iconColor: Color? = nil             // used by the color-swatch tile to show ink color
+    var isCustomizing: Bool = false
+    var onHide: (() -> Void)? = nil
+    var wobblePhase: Double = 0             // 0–1, staggers wobble start
     let action: () -> Void
 
     @State private var pulse = false
+    @State private var wobbleForward = false
 
     var body: some View {
-        Button(action: action) {
+        Button(action: { if !isCustomizing { action() } }) {
             tileContent
                 .frame(width: Theme.Metrics.tileSize, height: Theme.Metrics.tileSize)
                 .background(background, in: RoundedRectangle(cornerRadius: Theme.Metrics.tileRadius))
                 .overlay(
                     RoundedRectangle(cornerRadius: Theme.Metrics.tileRadius)
-                        .stroke(borderColor, lineWidth: 1)
+                        .stroke(
+                            isCustomizing ? Theme.Palette.accent.opacity(0.85) : borderColor,
+                            style: isCustomizing
+                                ? StrokeStyle(lineWidth: 1.5, dash: [4, 3])
+                                : StrokeStyle(lineWidth: 1)
+                        )
                 )
+                .overlay(alignment: .topLeading) {
+                    if isCustomizing, let hide = onHide {
+                        Button(action: hide) {
+                            Text("−")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(.black)
+                                .frame(width: 18, height: 18)
+                                .background(Theme.Palette.accent, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .offset(x: -5, y: -5)
+                    }
+                }
                 .scaleEffect(isPulsing && pulse ? 1.06 : 1.0)
                 .opacity(isPulsing ? (pulse ? 1.0 : 0.65) : 1.0)
         }
         .buttonStyle(.plain)
+        .rotationEffect(.degrees(isCustomizing ? (wobbleForward ? 1.2 : -1.2) : 0))
+        .animation(
+            isCustomizing
+                ? .easeInOut(duration: 0.7).repeatForever(autoreverses: true).delay(wobblePhase * 0.3)
+                : .default,
+            value: wobbleForward
+        )
         .onAppear {
             guard isPulsing else { return }
             withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) {
                 pulse = true
             }
+            if isCustomizing { wobbleForward = true }
         }
         .onChange(of: isPulsing) { _, newValue in
             if newValue {
@@ -67,6 +107,9 @@ struct RailTile: View {
             } else {
                 pulse = false
             }
+        }
+        .onChange(of: isCustomizing) { _, customizing in
+            wobbleForward = customizing
         }
     }
 

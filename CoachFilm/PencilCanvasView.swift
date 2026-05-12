@@ -44,12 +44,26 @@ enum DrawingTool: Equatable, Hashable {
             return PKInkingTool(.pen, color: .clear, width: 1)
         }
     }
+
+    func pkTool(size: CGFloat) -> PKTool {
+        switch self {
+        case .pen(let color):
+            return PKInkingTool(.pen, color: color, width: size)
+        case .highlighter(let color):
+            return PKInkingTool(.marker, color: color.withAlphaComponent(0.5), width: size)
+        case .eraser:
+            return PKEraserTool(.bitmap)
+        case .shape:
+            return PKInkingTool(.pen, color: .clear, width: 1)
+        }
+    }
 }
 
 struct PencilCanvasView: UIViewRepresentable {
     @Binding var canvas: PKCanvasView
     var tool: DrawingTool
     var isDrawingEnabled: Bool
+    var strokeSize: CGFloat = 5
 
     var onPencilDoubleTap: () -> Void = {}
     var onPencilSqueeze: () -> Void = {}
@@ -66,7 +80,7 @@ struct PencilCanvasView: UIViewRepresentable {
         canvas.backgroundColor = .clear
         canvas.isOpaque = false
         canvas.delegate = context.coordinator
-        canvas.tool = tool.pkTool
+        canvas.tool = tool.pkTool(size: strokeSize)
         // Pin to .light so PencilKit doesn't auto-invert white↔black strokes
         // against the app's dark UI mode.
         canvas.overrideUserInterfaceStyle = .light
@@ -84,7 +98,7 @@ struct PencilCanvasView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: PKCanvasView, context: Context) {
-        uiView.tool = tool.pkTool
+        uiView.tool = tool.pkTool(size: strokeSize)
         uiView.isUserInteractionEnabled = isDrawingEnabled
     }
 

@@ -221,7 +221,8 @@ struct FilmRoomView: View {
                         activeTool: activeShapeTool,
                         color: lastInkColor,
                         onBeganInput: { beginInputSession(); isUserDrawing = true },
-                        onCommit: { shape in commitShape(shape); isUserDrawing = false }
+                        onCommit: { shape in commitShape(shape); isUserDrawing = false },
+                        onCancelInput: { isUserDrawing = false }
                     )
                     .opacity(appState.shapeOpacity)
 

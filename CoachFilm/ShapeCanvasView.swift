@@ -7,6 +7,7 @@ struct ShapeCanvasView: UIViewRepresentable {
     var color: UIColor
     var onBeganInput: () -> Void = {}
     var onCommit: (ShapeAnnotation) -> Void = { _ in }
+    var onCancelInput: () -> Void = {}
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -40,12 +41,17 @@ struct ShapeCanvasView: UIViewRepresentable {
         func didCommit(_ shape: ShapeAnnotation) {
             parent.onCommit(shape)
         }
+
+        func didCancel() {
+            parent.onCancelInput()
+        }
     }
 }
 
 protocol ShapeCanvasDelegate: AnyObject {
     func didBeginInput()
     func didCommit(_ shape: ShapeAnnotation)
+    func didCancel()
 }
 
 final class ShapeCanvas: UIView {
@@ -124,6 +130,7 @@ final class ShapeCanvas: UIView {
         dragStart = nil
         dragCurrent = nil
         setNeedsDisplay()
+        delegate?.didCancel()
     }
 
     private func commit(_ kind: ShapeKind) {

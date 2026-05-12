@@ -210,6 +210,7 @@ struct FilmRoomView: View {
                         onTwoFingerTap:    { player.togglePlayPause() },
                         onTwoFingerSwipeUp: { clearEverything() },
                         onUserBeganDrawing: { beginInputSession(); isUserDrawing = true },
+                        onUserLiftedTool: { isUserDrawing = false },
                         onUserEndedDrawing: { drawing in commitDrawing(drawing); isUserDrawing = false },
                         onDrawingDidChange: { drawing in appState.activeDrawing = drawing }
                     )
@@ -219,8 +220,8 @@ struct FilmRoomView: View {
                         displayShapes: appState.activeShapes,
                         activeTool: activeShapeTool,
                         color: lastInkColor,
-                        onBeganInput: { beginInputSession() },
-                        onCommit: { shape in commitShape(shape) }
+                        onBeganInput: { beginInputSession(); isUserDrawing = true },
+                        onCommit: { shape in commitShape(shape); isUserDrawing = false }
                     )
                     .opacity(appState.shapeOpacity)
 

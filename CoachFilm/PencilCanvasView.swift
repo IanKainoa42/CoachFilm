@@ -72,6 +72,7 @@ struct PencilCanvasView: UIViewRepresentable {
     var onTwoFingerSwipeUp: () -> Void = {}
 
     var onUserBeganDrawing: () -> Void = {}
+    var onUserLiftedTool: () -> Void = {}
     var onUserEndedDrawing: (PKDrawing) -> Void = { _ in }
 
     var onDrawingDidChange: ((PKDrawing) -> Void)?
@@ -124,6 +125,7 @@ struct PencilCanvasView: UIViewRepresentable {
         }
 
         func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) {
+            parent.onUserLiftedTool()   // fires unconditionally on pencil lift
             // PencilKit fires this BEFORE the new stroke is committed to
             // canvas.drawing. Don't read here — set a flag and let the next
             // drawingDidChange (which fires AFTER commit) deliver the drawing.

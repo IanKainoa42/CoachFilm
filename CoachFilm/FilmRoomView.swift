@@ -264,6 +264,17 @@ struct FilmRoomView: View {
                 }
                 .ignoresSafeArea()
             }
+
+            // Banner must be above the drawer in z-order
+            if appState.isCustomizing {
+                VStack {
+                    customizeBannerPill
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                    Spacer()
+                }
+                .padding(.top, 18)
+                .ignoresSafeArea(edges: .horizontal)
+            }
         }
         .animation(.easeInOut(duration: 0.25), value: appState.isCustomizing)
     }
@@ -289,11 +300,6 @@ struct FilmRoomView: View {
                     duration: player.duration
                 )
                 .padding(.top, 18)
-
-                if appState.isCustomizing {
-                    customizeBannerPill
-                        .transition(.move(edge: .top).combined(with: .opacity))
-                }
 
                 Spacer()
 

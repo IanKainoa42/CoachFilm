@@ -93,11 +93,11 @@ struct RailTile: View {
             value: wobbleForward
         )
         .onAppear {
+            if isCustomizing { wobbleForward = true }
             guard isPulsing else { return }
             withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) {
                 pulse = true
             }
-            if isCustomizing { wobbleForward = true }
         }
         .onChange(of: isPulsing) { _, newValue in
             if newValue {

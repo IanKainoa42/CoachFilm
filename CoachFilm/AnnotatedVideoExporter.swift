@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreImage
 import UIKit
 import PencilKit
 
@@ -20,7 +21,14 @@ enum AnnotatedExportError: Error {
 
 /// Re-encodes a video with annotation overlays burned into each frame at
 /// their stored timestamps. Audio is passed through. Output is H.264 MP4
-/// at the source's native resolution.
+/// at the source's native (post-transform) resolution.
+///
+/// Uses a custom `AVVideoCompositing` to draw annotations per frame via
+/// Core Image. The previous implementation used
+/// `AVVideoCompositionCoreAnimationTool`, which on the iOS 26.4 simulator
+/// crashed inside `IOSurfaceCreate` / `_xpc_api_misuse` during the offline
+/// composite. Bisect (2026-05-11) confirmed the animation tool was the
+/// trigger — composition + layerInstruction alone exported fine.
 @MainActor
 final class AnnotatedVideoExporter {
 
@@ -64,14 +72,11 @@ final class AnnotatedVideoExporter {
         let frameRate      = try await videoTrack.load(.nominalFrameRate)
         let totalDuration  = CMTimeGetSeconds(durationCM)
 
-        // Render size — apply the preferred transform to natural size so a
-        // portrait-recorded video renders right-side up.
         let renderSize = CGRect(origin: .zero, size: naturalSize)
             .applying(preferredXform)
             .standardized
             .size
 
-        // Composition with video + (optional) audio.
         let composition = AVMutableComposition()
         guard let compVideoTrack = composition.addMutableTrack(
             withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid
@@ -95,19 +100,12 @@ final class AnnotatedVideoExporter {
 
         progress.stage = "Rendering annotations…"
 
-        // Build the parent CALayer hierarchy used by AVVideoCompositionCoreAnimationTool.
-        let parentLayer = CALayer()
-        let videoLayer  = CALayer()
-        parentLayer.frame = CGRect(origin: .zero, size: renderSize)
-        videoLayer.frame  = CGRect(origin: .zero, size: renderSize)
-        parentLayer.addSublayer(videoLayer)
-        parentLayer.isGeometryFlipped = true   // origin top-left, matches canvas coords
-
         let videoDisplayRect = Self.aspectFitRect(
-            innerSize: renderSize,        // video natural size after transform
-            outerSize: canvasSize          // canvas (screen) size
+            innerSize: renderSize,
+            outerSize: canvasSize
         )
 
+        var entries: [AnnotationCompositionInstruction.Entry] = []
         for annotation in annotations {
             guard let image = Self.renderAnnotationImage(
                 annotation,
@@ -116,77 +114,30 @@ final class AnnotatedVideoExporter {
                 videoDisplayRect: videoDisplayRect
             ) else { continue }
 
-            let total = max(totalDuration, 0.001)
             let rawStart = max(0, annotation.startTime)
             let rawEnd   = min(totalDuration, annotation.endTime)
             guard rawEnd > rawStart else { continue }
 
-            let layer = CALayer()
-            layer.contents = image.cgImage
-            layer.contentsGravity = .resizeAspect
-            layer.frame = CGRect(origin: .zero, size: renderSize)
-            layer.opacity = 0
-
-            // Build values/keyTimes variable-length so adjacent keyTimes
-            // can never collapse (the previous 6-keyTime version did
-            // when annotation.startTime == 0, and Core Animation
-            // silently dropped the whole animation).
-            //
-            // For .discrete calculationMode, keyTimes.count must equal
-            // values.count + 1 — the extra keyTime caps the last value's
-            // range. Same-count arrays silently lose the trailing value,
-            // which is why annotations were visible-forever in the
-            // previous build.
-            var values: [Any] = []
-            var keyTimes: [NSNumber] = []
-
-            if rawStart > 0 {
-                values.append(0.0)
-                keyTimes.append(NSNumber(value: 0.0))
-            }
-            values.append(1.0)
-            keyTimes.append(NSNumber(value: rawStart / total))
-
-            if rawEnd < total {
-                values.append(0.0)
-                keyTimes.append(NSNumber(value: rawEnd / total))
-            }
-
-            // Cap the last value with a trailing keyTime at 1.0.
-            keyTimes.append(NSNumber(value: 1.0))
-
-            let anim = CAKeyframeAnimation(keyPath: "opacity")
-            anim.values = values
-            anim.keyTimes = keyTimes
-            anim.duration = total
-            anim.beginTime = AVCoreAnimationBeginTimeAtZero
-            anim.fillMode = .both
-            anim.isRemovedOnCompletion = false
-            anim.calculationMode = .discrete
-            layer.add(anim, forKey: "visibility")
-
-            parentLayer.addSublayer(layer)
+            guard let ci = CIImage(image: image) else { continue }
+            entries.append(.init(start: rawStart, end: rawEnd, image: ci))
         }
 
-        // Video composition.
         let videoComposition = AVMutableVideoComposition()
         videoComposition.renderSize = renderSize
         videoComposition.frameDuration = CMTime(
             value: 1,
             timescale: CMTimeScale(max(frameRate, 24))
         )
-        videoComposition.animationTool = AVVideoCompositionCoreAnimationTool(
-            postProcessingAsVideoLayer: videoLayer, in: parentLayer
-        )
+        videoComposition.customVideoCompositorClass = AnnotationCompositor.self
 
-        let instruction = AVMutableVideoCompositionInstruction()
+        let instruction = AnnotationCompositionInstruction()
         instruction.timeRange = CMTimeRange(start: .zero, duration: durationCM)
-        let layerInstruction = AVMutableVideoCompositionLayerInstruction(assetTrack: compVideoTrack)
-        layerInstruction.setTransform(preferredXform, at: .zero)
-        instruction.layerInstructions = [layerInstruction]
+        instruction.setSourceTrackIDs([NSNumber(value: compVideoTrack.trackID)])
+        instruction.entries = entries
+        instruction.preferredTransform = preferredXform
+        instruction.renderSize = renderSize
         videoComposition.instructions = [instruction]
 
-        // Output to a fresh temp file.
         let outputURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("CoachFilm-Annotated-\(UUID().uuidString.prefix(8)).mp4")
         try? FileManager.default.removeItem(at: outputURL)
@@ -205,11 +156,9 @@ final class AnnotatedVideoExporter {
 
         progress.stage = "Encoding…"
 
-        // Poll progress on the main actor while export runs.
         pollTask = Task { [weak self, weak session, weak progress] in
             while let session, let progress, !Task.isCancelled {
-                let p = Double(session.progress)
-                progress.fraction = p
+                progress.fraction = Double(session.progress)
                 if session.status == .completed || session.status == .failed || session.status == .cancelled {
                     break
                 }
@@ -237,7 +186,6 @@ final class AnnotatedVideoExporter {
 
     // MARK: - Rendering helpers
 
-    /// Aspect-fit `innerSize` inside `outerSize`; returns the inner rect in outer coords.
     static func aspectFitRect(innerSize: CGSize, outerSize: CGSize) -> CGRect {
         guard innerSize.width > 0, innerSize.height > 0,
               outerSize.width > 0, outerSize.height > 0 else {
@@ -258,6 +206,9 @@ final class AnnotatedVideoExporter {
 
     /// Rasterizes one annotation onto a canvas the size of the video,
     /// remapping its strokes/shapes from canvas-space into video-space.
+    /// Top-left origin output (UIImage native) — the compositor uses
+    /// `CIImage(image:)` which preserves orientation and composites
+    /// correctly over the video CIImage.
     static func renderAnnotationImage(
         _ annotation: Annotation,
         canvasSize: CGSize,
@@ -279,13 +230,11 @@ final class AnnotatedVideoExporter {
         return renderer.image { rendererCtx in
             let ctx = rendererCtx.cgContext
 
-            // Map canvas-display-rect → full video size.
             let scaleX = videoSize.width  / videoDisplayRect.width
             let scaleY = videoSize.height / videoDisplayRect.height
             ctx.scaleBy(x: scaleX, y: scaleY)
             ctx.translateBy(x: -videoDisplayRect.minX, y: -videoDisplayRect.minY)
 
-            // PKDrawing renders into the canvas rect.
             let canvasRect = CGRect(origin: .zero, size: canvasSize)
             let drawingImage = annotation.drawing.image(from: canvasRect, scale: 1)
             drawingImage.draw(in: canvasRect)
@@ -313,5 +262,126 @@ final class AnnotatedVideoExporter {
             ctx.move(to: rayA); ctx.addLine(to: vertex); ctx.addLine(to: rayB); ctx.strokePath()
         }
         ctx.restoreGState()
+    }
+}
+
+// MARK: - Custom compositor
+
+/// Carries pre-rasterized annotation entries from the exporter to the
+/// custom compositor. Replaces the CALayer/CAKeyframeAnimation hierarchy
+/// used by `AVVideoCompositionCoreAnimationTool`.
+final class AnnotationCompositionInstruction: AVMutableVideoCompositionInstruction {
+    struct Entry {
+        let start: TimeInterval
+        let end: TimeInterval
+        let image: CIImage
+        func contains(_ t: TimeInterval) -> Bool { t >= start && t <= end }
+    }
+    var entries: [Entry] = []
+    var preferredTransform: CGAffineTransform = .identity
+    var renderSize: CGSize = .zero
+
+    private var _requiredSourceTrackIDs: [NSValue] = []
+    private var _passthroughTrackID: CMPersistentTrackID = kCMPersistentTrackID_Invalid
+
+    override var requiredSourceTrackIDs: [NSValue] { _requiredSourceTrackIDs }
+    override var passthroughTrackID: CMPersistentTrackID { _passthroughTrackID }
+
+    func setSourceTrackIDs(_ ids: [NSNumber]) {
+        _requiredSourceTrackIDs = ids
+    }
+}
+
+/// Custom video compositor: for each frame, applies the preferred transform
+/// to the source pixel buffer, composites any annotations active at that
+/// time on top via Core Image, and writes the result to the destination
+/// render pixel buffer.
+final class AnnotationCompositor: NSObject, AVVideoCompositing {
+
+    private static let ciContext: CIContext = {
+        CIContext(options: [
+            .cacheIntermediates: false,
+            .useSoftwareRenderer: false
+        ])
+    }()
+
+    var sourcePixelBufferAttributes: [String: any Sendable]? = [
+        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+    ]
+
+    var requiredPixelBufferAttributesForRenderContext: [String: any Sendable] = [
+        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+    ]
+
+    private let renderQueue = DispatchQueue(label: "com.ianrichardson.coachfilm.annotation-compositor")
+    private var renderContext: AVVideoCompositionRenderContext?
+
+    func renderContextChanged(_ newRenderContext: AVVideoCompositionRenderContext) {
+        renderQueue.sync { renderContext = newRenderContext }
+    }
+
+    func startRequest(_ request: AVAsynchronousVideoCompositionRequest) {
+        renderQueue.async { [weak self] in
+            autoreleasepool {
+                guard let self else { return }
+                do {
+                    let buffer = try self.composite(request: request)
+                    request.finish(withComposedVideoFrame: buffer)
+                } catch {
+                    request.finish(with: error)
+                }
+            }
+        }
+    }
+
+    func cancelAllPendingVideoCompositionRequests() {}
+
+    private func composite(
+        request: AVAsynchronousVideoCompositionRequest
+    ) throws -> CVPixelBuffer {
+        guard let instruction = request.videoCompositionInstruction as? AnnotationCompositionInstruction else {
+            throw CompositorError.instructionMissing
+        }
+        guard let trackID = request.sourceTrackIDs.first?.int32Value,
+              let sourceBuf = request.sourceFrame(byTrackID: trackID) else {
+            throw CompositorError.noSourceFrame
+        }
+        guard let destBuf = renderContext?.newPixelBuffer() else {
+            throw CompositorError.noDestinationBuffer
+        }
+
+        let timeSec = CMTimeGetSeconds(request.compositionTime)
+
+        // Source frame, transformed into display orientation.
+        var source = CIImage(cvPixelBuffer: sourceBuf)
+        if !instruction.preferredTransform.isIdentity {
+            source = source.transformed(by: instruction.preferredTransform)
+        }
+        let extent = source.extent
+        if extent.origin.x != 0 || extent.origin.y != 0 {
+            source = source.transformed(
+                by: CGAffineTransform(translationX: -extent.origin.x, y: -extent.origin.y)
+            )
+        }
+
+        var output = source
+        for entry in instruction.entries where entry.contains(timeSec) {
+            output = entry.image.composited(over: output)
+        }
+
+        let renderRect = CGRect(origin: .zero, size: instruction.renderSize)
+        Self.ciContext.render(
+            output,
+            to: destBuf,
+            bounds: renderRect,
+            colorSpace: CGColorSpaceCreateDeviceRGB()
+        )
+        return destBuf
+    }
+
+    enum CompositorError: Error {
+        case instructionMissing
+        case noSourceFrame
+        case noDestinationBuffer
     }
 }

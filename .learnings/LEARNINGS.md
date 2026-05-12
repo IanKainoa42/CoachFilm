@@ -1,5 +1,54 @@
 # CoachFilm Learnings
 
+## 2026-05-11 — Stale simulator install masquerades as code regression
+
+- **Category:** correction
+- **What happened:** User reported "drawing doesn't work at all" right after a
+  series of code edits to `AnnotatedVideoExporter.swift` (bisect steps). The
+  drawing code was untouched, but the simulator was running an intermediate
+  build. Spent time hunting in the wrong place (ZoomableContainer gesture
+  conflicts, ShapeCanvasView hit-testing, live-mode wipe) before realizing the
+  install was stale.
+- **Rule:** When a user-reported symptom contradicts the code (drawing worked
+  5 minutes ago, code paths unchanged, but "doesn't draw"), suspect the build/
+  install pipeline FIRST: rebuild + uninstall + reinstall + relaunch before
+  patching code. Cost of a clean reinstall is < 30s; cost of false-trail
+  debugging is much higher.
+- **How to apply:** Any time the user reports a regression in a code path
+  that wasn't touched this session, do `xcodebuild + simctl uninstall +
+  install + launch` before diagnosing the code.
+
+## 2026-05-11 — iOS 26 simulator: AVVideoCompositionCoreAnimationTool crashes in IOSurfaceCreate (RESOLVED — replaced with custom AVVideoCompositing)
+
+- **Category:** knowledge_gap → best_practice
+- **What happened:** Annotated-MP4 export crashed on iPad Pro 13" sim (iOS
+  26.4) with EXC_BREAKPOINT on `com.apple.coremedia.basicvideocompositor.output`,
+  stack: `_xpc_api_misuse → _xpc_shmem_create_with_prot → IOSurfaceCreate →
+  CA::Render::Image::retain_iosurface()` during the offline composite render.
+- **Bisect (final):**
+  1. Skipping annotation sublayers — STILL CRASHES.
+  2. `parentLayer.isGeometryFlipped = false` — STILL CRASHES.
+  3. No `videoComposition` at all — WORKS.
+  4. `videoComposition` set but `animationTool = nil` — WORKS.
+- **Root cause:** `AVVideoCompositionCoreAnimationTool` itself, on the iOS
+  26.4 simulator, calls into IOSurface XPC in a way that misuses the API.
+  Not triggered by our content — reproducible with a bare parent+videoLayer
+  with zero sublayers. Real iOS device path *probably* worked, but using a
+  single code path everywhere is safer than two.
+- **Fix:** Replaced the `AVVideoCompositionCoreAnimationTool` path with a
+  custom `AVVideoCompositing` (`AnnotationCompositor`) that pre-rasterizes
+  each annotation to a `CIImage` and composites it over the source frame
+  via `CIImage.composited(over:)` in `startRequest`. No CALayer, no
+  IOSurface XPC. Confirmed working on iOS 26.4 sim and on ianPad (iPad
+  Air 11" M3, real device) on 2026-05-11.
+- **Rule:** For time-windowed annotation burn-in, prefer a custom
+  `AVVideoCompositing` over `AVVideoCompositionCoreAnimationTool`. The
+  CoreAnimation tool is the legacy/easy path but is fragile across iOS
+  versions and (apparently) the simulator. Subclass
+  `AVMutableVideoCompositionInstruction` and override `requiredSourceTrackIDs`
+  + `passthroughTrackID` via backing storage — they're read-only on the
+  mutable parent class.
+
 ## 2026-05-10 — In-app AVRoutePickerView ≠ screen mirroring (AirPlay to Mac fails for video)
 
 - **Category:** knowledge_gap

@@ -52,8 +52,34 @@ struct ActivityShareView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIActivityViewController {
         let vc = UIActivityViewController(activityItems: items, applicationActivities: nil)
         vc.completionWithItemsHandler = { _, _, _, _ in onComplete() }
+
+        // iPad: UIActivityViewController crashes with "your application has
+        // presented a UIActivityViewController... without providing location"
+        // if its popover presentation controller isn't anchored. Configure a
+        // fallback anchor that re-binds in updateUIViewController once the
+        // host view is in a window.
+        if let popover = vc.popoverPresentationController {
+            popover.sourceView = vc.view
+            popover.sourceRect = CGRect(
+                x: vc.view.bounds.midX,
+                y: vc.view.bounds.midY,
+                width: 1, height: 1
+            )
+            popover.permittedArrowDirections = []
+        }
         return vc
     }
 
-    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {
+        if let popover = uiViewController.popoverPresentationController,
+           let host = uiViewController.view {
+            popover.sourceView = host
+            popover.sourceRect = CGRect(
+                x: host.bounds.midX,
+                y: host.bounds.midY,
+                width: 1, height: 1
+            )
+            popover.permittedArrowDirections = []
+        }
+    }
 }

@@ -38,7 +38,8 @@ enum DrawingTool: Equatable, Hashable {
             // PKInkingTool automatically handles transparency for .marker if the color has alpha
             return PKInkingTool(.marker, color: color.withAlphaComponent(0.5), width: 22)
         case .eraser:
-            return PKEraserTool(.vector)
+            // Bitmap = per-pixel scrub, not "delete whole stroke".
+            return PKEraserTool(.bitmap)
         case .shape:
             return PKInkingTool(.pen, color: .clear, width: 1)
         }

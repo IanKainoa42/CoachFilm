@@ -137,7 +137,7 @@ struct CustomizeDrawerView: View {
                 } label: {
                     Text(label)
                         .font(.system(size: 12, weight: .medium, design: .monospaced))
-                        .foregroundStyle(isSelected ? Color.white : Theme.Palette.txtDim)
+                        .foregroundStyle(isSelected ? Color.black : Theme.Palette.txtDim)
                         .frame(maxWidth: .infinity)
                         .frame(height: 32)
                         .background(

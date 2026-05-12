@@ -30,6 +30,7 @@ enum DrawingTool: Equatable, Hashable {
         }
     }
 
+    // Preserved for external callers; PencilCanvasView uses pkTool(size:) internally.
     var pkTool: PKTool {
         switch self {
         case .pen(let color):
@@ -50,7 +51,7 @@ enum DrawingTool: Equatable, Hashable {
         case .pen(let color):
             return PKInkingTool(.pen, color: color, width: size)
         case .highlighter(let color):
-            return PKInkingTool(.marker, color: color.withAlphaComponent(0.5), width: size)
+            return PKInkingTool(.marker, color: color.withAlphaComponent(0.5), width: size * (22.0 / 6.0))
         case .eraser:
             return PKEraserTool(.bitmap)
         case .shape:
@@ -63,7 +64,7 @@ struct PencilCanvasView: UIViewRepresentable {
     @Binding var canvas: PKCanvasView
     var tool: DrawingTool
     var isDrawingEnabled: Bool
-    var strokeSize: CGFloat = 5
+    var strokeSize: CGFloat = 6
 
     var onPencilDoubleTap: () -> Void = {}
     var onPencilSqueeze: () -> Void = {}

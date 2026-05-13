@@ -3,11 +3,13 @@ import SwiftUI
 struct CustomizeDrawerView: View {
     @ObservedObject var prefs: CustomizePreferences
     let allHideableTools: [(id: String, icon: String, label: String)]
+    var onDragHiddenTool: ((String, CGPoint) -> Void)? = nil
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 12) {
                 hiddenToolsSection
+                Divider().overlay(Theme.Palette.railBorder)
                 handednessSection
                 railSizeSection
                 autoDimSection
@@ -69,6 +71,12 @@ struct CustomizeDrawerView: View {
             .glassSurface(cornerRadius: Theme.Metrics.tileRadius)
         }
         .buttonStyle(.plain)
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 8, coordinateSpace: .named("filmRoom"))
+                .onChanged { value in
+                    onDragHiddenTool?(tool.id, value.location)
+                }
+        )
     }
 
     // MARK: — Handedness

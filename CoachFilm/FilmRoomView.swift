@@ -4,6 +4,16 @@ import SwiftUI
 import UniformTypeIdentifiers
 import AVKit
 
+enum DragRail { case left, right }
+
+struct RailDrag {
+    var id: String
+    var fromRail: DragRail?        // nil = dragged from drawer (hidden-tool restore)
+    var globalLocation: CGPoint    // finger position in filmRoom coordinate space
+    var targetRail: DragRail
+    var targetIndex: Int           // insertion slot in the target rail's visible list
+}
+
 struct FilmRoomView: View {
     @ObservedObject private var appState = AppState.shared
 
@@ -40,6 +50,11 @@ struct FilmRoomView: View {
     // Rail popovers (landscape)
     @State private var showRailShapes = false
 
+    // Drag-to-reorder / cross-rail drag state
+    @State private var activeDrag: RailDrag? = nil
+    @State private var filmRoomSize: CGSize = UIScreen.main.bounds.size
+    private let tileStep: CGFloat = 50   // tileSize(44) + VStack spacing(6)
+
     // Annotated-MP4 export state
     @State private var exporter: AnnotatedVideoExporter?
     @StateObject private var exportProgress = AnnotatedVideoExporter.Progress()
@@ -66,18 +81,27 @@ struct FilmRoomView: View {
 
     /// Canonical list of hideable tool IDs used by both the rail filter and the customize drawer.
     private static let hideableTools: [(id: String, icon: String, label: String)] = [
-        ("live",      "flame.fill",           "Live"),
-        ("color",     "circle.fill",          "Color"),
-        ("pen",       "pencil.tip",           "Pen"),
-        ("highlight", "highlighter",          "Highlight"),
-        ("eraser",    "eraser",               "Eraser"),
-        ("shapes",    "square.on.circle",     "Shapes"),
-        ("clear",     "trash",               "Clear"),
-        ("undo",      "arrow.uturn.backward", "Undo"),
-        ("redo",      "arrow.uturn.forward",  "Redo"),
-        ("speed",     "timer",               "Speed"),
+        ("live",             "flame.fill",           "Live"),
+        ("color",            "circle.fill",          "Color"),
+        ("pen",              "pencil.tip",           "Pen"),
+        ("highlight",        "highlighter",          "Highlight"),
+        ("eraser",           "eraser",               "Eraser"),
+        ("shape.line",       "line.diagonal",        "Line"),
+        ("shape.rectangle",  "rectangle",            "Rectangle"),
+        ("shape.ellipse",    "circle",               "Ellipse"),
+        ("shape.angle",      "angle",                "Angle"),
+        ("clear",            "trash",                "Clear"),
+        ("undo",             "arrow.uturn.backward", "Undo"),
+        ("redo",             "arrow.uturn.forward",  "Redo"),
+        ("speed",            "timer",                "Speed"),
     ]
 
+    private var visibleLeftTools: [String] {
+        prefs.leftRailOrder.filter { !prefs.hiddenTools.contains($0) }
+    }
+    private var visibleRightTools: [String] {
+        prefs.rightRailOrder.filter { !prefs.hiddenTools.contains($0) }
+    }
     private var pencilKitDrawingEnabled: Bool {
         appState.isDrawingEnabled && !appState.selectedTool.isShape
     }
@@ -252,20 +276,22 @@ struct FilmRoomView: View {
                 .opacity(prefs.dimRails && isUserDrawing ? 0.18 : 1.0)
                 .animation(.easeOut(duration: 0.15), value: isUserDrawing)
 
-            // Customize drawer slides in from trailing edge
+            // Customize drawer — inset so it doesn't cover the trailing rail
             if appState.isCustomizing {
                 HStack {
                     Spacer()
                     CustomizeDrawerView(
                         prefs: prefs,
-                        allHideableTools: Self.hideableTools
+                        allHideableTools: Self.hideableTools,
+                        onDragHiddenTool: { id, pt in startDragFromDrawer(id: id, at: pt) }
                     )
                     .transition(.move(edge: .trailing))
                 }
+                .padding(.trailing, prefs.railSize.width + 8)
                 .ignoresSafeArea()
             }
 
-            // Banner must be above the drawer in z-order
+            // Banner
             if appState.isCustomizing {
                 VStack {
                     customizeBannerPill
@@ -275,8 +301,46 @@ struct FilmRoomView: View {
                 .padding(.top, 18)
                 .ignoresSafeArea(edges: .horizontal)
             }
+
+            // Floating tile that follows the finger during drag
+            if let drag = activeDrag {
+                floatingDragTile(id: drag.id, at: drag.globalLocation)
+            }
         }
+        .coordinateSpace(name: "filmRoom")
+        .background(
+            GeometryReader { geo in
+                Color.clear.onAppear { filmRoomSize = geo.size }
+                    .onChange(of: geo.size) { _, s in filmRoomSize = s }
+            }
+        )
         .animation(.easeInOut(duration: 0.25), value: appState.isCustomizing)
+    }
+
+    private func floatingDragTile(id: String, at pt: CGPoint) -> some View {
+        railTilePreview(id: id)
+            .frame(width: prefs.railSize.width - 8, height: Theme.Metrics.tileSize)
+            .scaleEffect(1.08)
+            .shadow(color: .black.opacity(0.45), radius: 14, y: 8)
+            .opacity(0.92)
+            .position(pt)
+            .allowsHitTesting(false)
+            .animation(nil, value: pt)
+    }
+
+    @ViewBuilder
+    private func railTilePreview(id: String) -> some View {
+        let info = Self.hideableTools.first { $0.id == id }
+        let icon = info?.icon ?? "questionmark"
+        Image(systemName: icon)
+            .font(.system(size: 19, weight: .semibold))
+            .foregroundStyle(Theme.Palette.txt)
+            .frame(width: Theme.Metrics.tileSize, height: Theme.Metrics.tileSize)
+            .background(Theme.Palette.accent.opacity(0.28), in: RoundedRectangle(cornerRadius: Theme.Metrics.tileRadius))
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.Metrics.tileRadius)
+                    .stroke(Theme.Palette.accent.opacity(0.85), lineWidth: 1.5)
+            )
     }
 
     private var landscapeRailsOverlay: some View {
@@ -312,7 +376,7 @@ struct FilmRoomView: View {
 
     private var customizeBannerPill: some View {
         HStack(spacing: 10) {
-            Text("Customize — long-press to hide tools")
+            Text("Customize — long-press to hide · drag to reorder")
                 .font(.system(size: 11, weight: .medium, design: .monospaced))
                 .tracking(0.5)
                 .foregroundStyle(Theme.Palette.txt)
@@ -340,148 +404,198 @@ struct FilmRoomView: View {
             width: prefs.railSize.width,
             onLongPress: { withAnimation { appState.isCustomizing = true } }
         ) {
-            // Import (Menu — always visible, not hideable)
-            Menu {
-                Button { showPhotosPicker = true } label: {
-                    Label("Photos", systemImage: "photo.on.rectangle")
-                }
-                Button { showFileImporter = true } label: {
-                    Label("Files", systemImage: "folder")
-                }
-                Divider()
-                Button {
-                    player.loadSampleVideo()
-                    annotations.clearAll()
-                    activeAnnotationID = nil
-                    appState.activeShapes = []
-                    canvas.drawing = PKDrawing()
-                    appState.activeDrawing = PKDrawing()
-                } label: {
-                    Label("Sample", systemImage: "film")
-                }
-            } label: {
-                Image(systemName: "square.and.arrow.down")
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(Theme.Palette.txt)
-                    .frame(width: Theme.Metrics.tileSize, height: Theme.Metrics.tileSize)
-                    .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: Theme.Metrics.tileRadius))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: Theme.Metrics.tileRadius)
-                            .stroke(Color.white.opacity(0.10), lineWidth: 1)
-                    )
-            }
-            .menuStyle(.button)
-
+            // Import — always visible, always top, not reorderable
+            importMenuTile
             railSpacer
 
-            // Live (hideable)
-            if !prefs.hiddenTools.contains("live") {
-                RailTile(
-                    systemImage: "flame.fill",
-                    style: appState.isLiveMode ? .live : .neutral,
-                    isPulsing: appState.isLiveMode,
-                    isCustomizing: appState.isCustomizing,
-                    onHide: { prefs.hiddenTools.insert("live") },
-                    wobblePhase: 0.0
-                ) {
-                    appState.isLiveMode.toggle()
-                }
-            }
-
-            // Color swatch (hideable)
-            if !prefs.hiddenTools.contains("color") {
-                colorSwatchTile
-            }
-
-            // Pen (hideable) — opens ToolFlyoutView
-            if !prefs.hiddenTools.contains("pen") {
-                RailTile(
-                    systemImage: "pencil.tip",
-                    style: isToolSelected(.pen) ? .selected : .neutral,
-                    isCustomizing: appState.isCustomizing,
-                    onHide: { prefs.hiddenTools.insert("pen") },
-                    wobblePhase: 0.1
-                ) {
-                    appState.selectedTool = .pen(currentInkColor)
-                    if !appState.isDrawingEnabled { appState.isDrawingEnabled = true }
-                    showPenFlyout = true
-                }
-                .popover(isPresented: $showPenFlyout, arrowEdge: .leading) {
-                    ToolFlyoutView(
-                        currentColor: currentInkColor,
-                        currentSize: prefs.strokeSize,
-                        onColorPick: { color in applyColor(color) },
-                        onSizePick: { size in prefs.strokeSize = size; showPenFlyout = false }
+            // Hideable tools in user-defined order, draggable during customize
+            ForEach(Array(visibleLeftTools.enumerated()), id: \.element) { visIdx, toolID in
+                leftRailTile(id: toolID, wobblePhase: Double(visIdx) * 0.1)
+                    .opacity(activeDrag?.id == toolID ? 0.15 : 1.0)
+                    .offset(y: activeDrag?.id == toolID ? 0 : leftShift(visIdx: visIdx))
+                    .animation(.spring(response: 0.25, dampingFraction: 0.85), value: activeDrag?.targetIndex)
+                    .animation(.spring(response: 0.25, dampingFraction: 0.85), value: activeDrag?.targetRail == .left)
+                    .highPriorityGesture(
+                        appState.isCustomizing ?
+                        DragGesture(minimumDistance: 8, coordinateSpace: .named("filmRoom"))
+                            .onChanged { value in
+                                if activeDrag == nil {
+                                    let (rail, idx) = computeTarget(pt: value.location)
+                                    activeDrag = RailDrag(
+                                        id: toolID,
+                                        fromRail: .left,
+                                        globalLocation: value.location,
+                                        targetRail: rail,
+                                        targetIndex: idx
+                                    )
+                                } else if activeDrag?.id == toolID {
+                                    let (rail, idx) = computeTarget(pt: value.location)
+                                    activeDrag?.globalLocation = value.location
+                                    activeDrag?.targetRail = rail
+                                    activeDrag?.targetIndex = idx
+                                }
+                            }
+                            .onEnded { _ in
+                                if activeDrag?.id == toolID { commitDrag() }
+                            }
+                        : nil
                     )
-                    .presentationCompactAdaptation(.none)
-                }
-            }
-
-            // Highlight (hideable) — opens ToolFlyoutView
-            if !prefs.hiddenTools.contains("highlight") {
-                RailTile(
-                    systemImage: "highlighter",
-                    style: isToolSelected(.highlighter) ? .selected : .neutral,
-                    isCustomizing: appState.isCustomizing,
-                    onHide: { prefs.hiddenTools.insert("highlight") },
-                    wobblePhase: 0.2
-                ) {
-                    appState.selectedTool = .highlighter(currentInkColor)
-                    if !appState.isDrawingEnabled { appState.isDrawingEnabled = true }
-                    showHighlightFlyout = true
-                }
-                .popover(isPresented: $showHighlightFlyout, arrowEdge: .leading) {
-                    ToolFlyoutView(
-                        currentColor: currentInkColor,
-                        currentSize: prefs.strokeSize,
-                        onColorPick: { color in applyColor(color) },
-                        onSizePick: { size in prefs.strokeSize = size; showHighlightFlyout = false }
-                    )
-                    .presentationCompactAdaptation(.none)
-                }
-            }
-
-            // Eraser (hideable)
-            if !prefs.hiddenTools.contains("eraser") {
-                RailTile(
-                    systemImage: "eraser",
-                    style: isToolSelected(.eraser) ? .selected : .neutral,
-                    isCustomizing: appState.isCustomizing,
-                    onHide: { prefs.hiddenTools.insert("eraser") },
-                    wobblePhase: 0.3
-                ) {
-                    appState.selectedTool = .eraser
-                    if !appState.isDrawingEnabled { appState.isDrawingEnabled = true }
-                }
-            }
-
-            // Shapes (hideable)
-            if !prefs.hiddenTools.contains("shapes") {
-                shapesTile
-            }
-
-            // Clear (hideable)
-            if !prefs.hiddenTools.contains("clear") {
-                RailTile(
-                    systemImage: "trash",
-                    style: .danger,
-                    isCustomizing: appState.isCustomizing,
-                    onHide: { prefs.hiddenTools.insert("clear") },
-                    wobblePhase: 0.5
-                ) {
-                    clearEverything()
-                }
             }
 
             Spacer(minLength: 0)
 
-            // Settings (NOT hideable)
-            RailTile(
-                systemImage: "gearshape",
-                isCustomizing: appState.isCustomizing
-            ) {
+            // Settings — always visible, always bottom, not reorderable
+            RailTile(systemImage: "gearshape", isCustomizing: appState.isCustomizing) {
                 showSettingsSheet = true
             }
+        }
+    }
+
+    @ViewBuilder
+    private func leftRailTile(id: String, wobblePhase: Double) -> some View {
+        switch id {
+        case "live":             liveTile(wobblePhase: wobblePhase)
+        case "color":            colorSwatchTile(wobblePhase: wobblePhase)
+        case "pen":              penTile(wobblePhase: wobblePhase)
+        case "highlight":        highlightTile(wobblePhase: wobblePhase)
+        case "eraser":           eraserTile(wobblePhase: wobblePhase)
+        case "shape.line":       individualShapeTile(.line, id: "shape.line", wobblePhase: wobblePhase)
+        case "shape.rectangle":  individualShapeTile(.rectangle, id: "shape.rectangle", wobblePhase: wobblePhase)
+        case "shape.ellipse":    individualShapeTile(.ellipse, id: "shape.ellipse", wobblePhase: wobblePhase)
+        case "shape.angle":      individualShapeTile(.angle, id: "shape.angle", wobblePhase: wobblePhase)
+        case "clear":            clearTile(wobblePhase: wobblePhase)
+        case "undo":
+            RailTile(
+                systemImage: "arrow.uturn.backward",
+                isCustomizing: appState.isCustomizing,
+                onHide: { prefs.hiddenTools.insert("undo") },
+                wobblePhase: wobblePhase
+            ) { canvas.undoManager?.undo() }
+        case "redo":
+            RailTile(
+                systemImage: "arrow.uturn.forward",
+                isCustomizing: appState.isCustomizing,
+                onHide: { prefs.hiddenTools.insert("redo") },
+                wobblePhase: wobblePhase
+            ) { canvas.undoManager?.redo() }
+        default:                 EmptyView()
+        }
+    }
+
+    private var importMenuTile: some View {
+        Menu {
+            Button { showPhotosPicker = true } label: {
+                Label("Photos", systemImage: "photo.on.rectangle")
+            }
+            Button { showFileImporter = true } label: {
+                Label("Files", systemImage: "folder")
+            }
+            Divider()
+            Button {
+                player.loadSampleVideo()
+                annotations.clearAll()
+                activeAnnotationID = nil
+                appState.activeShapes = []
+                canvas.drawing = PKDrawing()
+                appState.activeDrawing = PKDrawing()
+            } label: {
+                Label("Sample", systemImage: "film")
+            }
+        } label: {
+            Image(systemName: "square.and.arrow.down")
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(Theme.Palette.txt)
+                .frame(width: Theme.Metrics.tileSize, height: Theme.Metrics.tileSize)
+                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: Theme.Metrics.tileRadius))
+                .overlay(
+                    RoundedRectangle(cornerRadius: Theme.Metrics.tileRadius)
+                        .stroke(Color.white.opacity(0.10), lineWidth: 1)
+                )
+        }
+        .menuStyle(.button)
+    }
+
+    private func liveTile(wobblePhase: Double) -> some View {
+        RailTile(
+            systemImage: "flame.fill",
+            style: appState.isLiveMode ? .live : .neutral,
+            isPulsing: appState.isLiveMode,
+            isCustomizing: appState.isCustomizing,
+            onHide: { prefs.hiddenTools.insert("live") },
+            wobblePhase: wobblePhase
+        ) {
+            appState.isLiveMode.toggle()
+        }
+    }
+
+    private func penTile(wobblePhase: Double) -> some View {
+        RailTile(
+            systemImage: "pencil.tip",
+            style: isToolSelected(.pen) ? .selected : .neutral,
+            isCustomizing: appState.isCustomizing,
+            onHide: { prefs.hiddenTools.insert("pen") },
+            wobblePhase: wobblePhase
+        ) {
+            appState.selectedTool = .pen(currentInkColor)
+            if !appState.isDrawingEnabled { appState.isDrawingEnabled = true }
+            showPenFlyout = true
+        }
+        .popover(isPresented: $showPenFlyout, arrowEdge: .leading) {
+            ToolFlyoutView(
+                currentColor: currentInkColor,
+                currentSize: prefs.strokeSize,
+                onColorPick: { color in applyColor(color) },
+                onSizePick: { size in prefs.strokeSize = size; showPenFlyout = false }
+            )
+            .presentationCompactAdaptation(.none)
+        }
+    }
+
+    private func highlightTile(wobblePhase: Double) -> some View {
+        RailTile(
+            systemImage: "highlighter",
+            style: isToolSelected(.highlighter) ? .selected : .neutral,
+            isCustomizing: appState.isCustomizing,
+            onHide: { prefs.hiddenTools.insert("highlight") },
+            wobblePhase: wobblePhase
+        ) {
+            appState.selectedTool = .highlighter(currentInkColor)
+            if !appState.isDrawingEnabled { appState.isDrawingEnabled = true }
+            showHighlightFlyout = true
+        }
+        .popover(isPresented: $showHighlightFlyout, arrowEdge: .leading) {
+            ToolFlyoutView(
+                currentColor: currentInkColor,
+                currentSize: prefs.strokeSize,
+                onColorPick: { color in applyColor(color) },
+                onSizePick: { size in prefs.strokeSize = size; showHighlightFlyout = false }
+            )
+            .presentationCompactAdaptation(.none)
+        }
+    }
+
+    private func eraserTile(wobblePhase: Double) -> some View {
+        RailTile(
+            systemImage: "eraser",
+            style: isToolSelected(.eraser) ? .selected : .neutral,
+            isCustomizing: appState.isCustomizing,
+            onHide: { prefs.hiddenTools.insert("eraser") },
+            wobblePhase: wobblePhase
+        ) {
+            appState.selectedTool = .eraser
+            if !appState.isDrawingEnabled { appState.isDrawingEnabled = true }
+        }
+    }
+
+    private func clearTile(wobblePhase: Double) -> some View {
+        RailTile(
+            systemImage: "trash",
+            style: .danger,
+            isCustomizing: appState.isCustomizing,
+            onHide: { prefs.hiddenTools.insert("clear") },
+            wobblePhase: wobblePhase
+        ) {
+            clearEverything()
         }
     }
 
@@ -490,42 +604,47 @@ struct FilmRoomView: View {
             width: prefs.railSize.width,
             onLongPress: { withAnimation { appState.isCustomizing = true } }
         ) {
-            // Share — menu offers original or annotated MP4.
-            // (AirPlay button removed — AVRoutePickerView only routes the
-            // AVPlayer's video stream, which Mac AirPlay Receivers don't
-            // accept. For screen mirroring, the user opens Control Center.)
-            // Not hideable.
+            // Share — always top, not hideable or reorderable
             shareTile
-
             railSpacer
 
-            // Undo (hideable)
-            if !prefs.hiddenTools.contains("undo") {
-                RailTile(
-                    systemImage: "arrow.uturn.backward",
-                    isCustomizing: appState.isCustomizing,
-                    onHide: { prefs.hiddenTools.insert("undo") },
-                    wobblePhase: 0.15
-                ) {
-                    canvas.undoManager?.undo()
-                }
-            }
-
-            // Redo (hideable)
-            if !prefs.hiddenTools.contains("redo") {
-                RailTile(
-                    systemImage: "arrow.uturn.forward",
-                    isCustomizing: appState.isCustomizing,
-                    onHide: { prefs.hiddenTools.insert("redo") },
-                    wobblePhase: 0.25
-                ) {
-                    canvas.undoManager?.redo()
-                }
+            // Undo / Redo — hideable, reorderable via drag in customize mode
+            ForEach(Array(visibleRightTools.enumerated()), id: \.element) { visIdx, toolID in
+                rightRailTile(id: toolID, wobblePhase: Double(visIdx) * 0.15)
+                    .opacity(activeDrag?.id == toolID ? 0.15 : 1.0)
+                    .offset(y: activeDrag?.id == toolID ? 0 : rightShift(visIdx: visIdx))
+                    .animation(.spring(response: 0.25, dampingFraction: 0.85), value: activeDrag?.targetIndex)
+                    .animation(.spring(response: 0.25, dampingFraction: 0.85), value: activeDrag?.targetRail == .right)
+                    .highPriorityGesture(
+                        appState.isCustomizing ?
+                        DragGesture(minimumDistance: 8, coordinateSpace: .named("filmRoom"))
+                            .onChanged { value in
+                                if activeDrag == nil {
+                                    let (rail, idx) = computeTarget(pt: value.location)
+                                    activeDrag = RailDrag(
+                                        id: toolID,
+                                        fromRail: .right,
+                                        globalLocation: value.location,
+                                        targetRail: rail,
+                                        targetIndex: idx
+                                    )
+                                } else if activeDrag?.id == toolID {
+                                    let (rail, idx) = computeTarget(pt: value.location)
+                                    activeDrag?.globalLocation = value.location
+                                    activeDrag?.targetRail = rail
+                                    activeDrag?.targetIndex = idx
+                                }
+                            }
+                            .onEnded { _ in
+                                if activeDrag?.id == toolID { commitDrag() }
+                            }
+                        : nil
+                    )
             }
 
             Spacer(minLength: 0)
 
-            // Speed (hideable)
+            // Speed — always bottom, hideable but not reorderable
             if !prefs.hiddenTools.contains("speed") {
                 RailTile(
                     systemImage: nil,
@@ -540,11 +659,38 @@ struct FilmRoomView: View {
         }
     }
 
+    @ViewBuilder
+    private func rightRailTile(id: String, wobblePhase: Double) -> some View {
+        switch id {
+        case "undo":
+            RailTile(
+                systemImage: "arrow.uturn.backward",
+                isCustomizing: appState.isCustomizing,
+                onHide: { prefs.hiddenTools.insert("undo") },
+                wobblePhase: wobblePhase
+            ) {
+                canvas.undoManager?.undo()
+            }
+        case "redo":
+            RailTile(
+                systemImage: "arrow.uturn.forward",
+                isCustomizing: appState.isCustomizing,
+                onHide: { prefs.hiddenTools.insert("redo") },
+                wobblePhase: wobblePhase
+            ) {
+                canvas.undoManager?.redo()
+            }
+        default:
+            // Any tool dragged from the left rail renders with its full action
+            leftRailTile(id: id, wobblePhase: wobblePhase)
+        }
+    }
+
     private var railSpacer: some View {
         Color.clear.frame(height: 8)
     }
 
-    private var colorSwatchTile: some View {
+    private func colorSwatchTile(wobblePhase: Double) -> some View {
         Button {
             showColorFlyout = true
         } label: {
@@ -620,24 +766,17 @@ struct FilmRoomView: View {
         .disabled(url == nil)
     }
 
-    private var shapesTile: some View {
-        let activeShape = appState.selectedTool.shapeTool
-        let isSelected = activeShape != nil && appState.isDrawingEnabled
+    private func individualShapeTile(_ shape: ShapeTool, id: String, wobblePhase: Double) -> some View {
+        let isSelected = appState.selectedTool == .shape(shape) && appState.isDrawingEnabled
         return RailTile(
-            systemImage: activeShape?.systemImage ?? "square.on.circle",
+            systemImage: shape.systemImage,
             style: isSelected ? .selected : .neutral,
             isCustomizing: appState.isCustomizing,
-            onHide: { prefs.hiddenTools.insert("shapes") },
-            wobblePhase: 0.4
+            onHide: { prefs.hiddenTools.insert(id) },
+            wobblePhase: wobblePhase
         ) {
-            showRailShapes = true
-        }
-        .popover(isPresented: $showRailShapes, arrowEdge: .leading) {
-            ShapesPopover(
-                selectedTool: $appState.selectedTool,
-                isDrawingEnabled: $appState.isDrawingEnabled,
-                onPick: { showRailShapes = false }
-            )
+            appState.selectedTool = .shape(shape)
+            if !appState.isDrawingEnabled { appState.isDrawingEnabled = true }
         }
     }
 
@@ -1109,6 +1248,133 @@ struct FilmRoomView: View {
                 )
         }
         .accessibilityLabel(player.isMuted ? "Unmute" : "Mute")
+    }
+
+    // MARK: - Rail drag system
+
+    // The rail starts below: top padding(16) + fixed top tile(44) + spacing(6) + spacer(8) ≈ 74pt
+    private let railContentStartY: CGFloat = 74
+
+    /// Determine which rail and which insertion slot the finger is over.
+    private func computeTarget(pt: CGPoint) -> (DragRail, Int) {
+        let w = filmRoomSize.width
+        let railW = prefs.railSize.width + 24  // tile width + edge padding
+
+        // In lefty mode the rails are swapped
+        let fingerIsLeftSide = pt.x < w / 2
+        let targetRail: DragRail = prefs.lefty
+            ? (fingerIsLeftSide ? .right : .left)
+            : (fingerIsLeftSide ? .left  : .right)
+
+        // Insertion slot from Y position within the reorderable section
+        let relY = max(0, pt.y - railContentStartY)
+        let visCount = (targetRail == .left ? visibleLeftTools : visibleRightTools).count
+        // Exclude the dragged tile from the count when it came from the same rail
+        var slotCount = visCount
+        if let drag = activeDrag, drag.fromRail == targetRail {
+            slotCount = max(0, visCount - 1)
+        }
+        let idx = min(slotCount, Int(relY / tileStep))
+
+        return (targetRail, idx)
+    }
+
+    /// Y-shift for a non-dragged tile in the left rail.
+    private func leftShift(visIdx: Int) -> CGFloat {
+        guard let drag = activeDrag else { return 0 }
+        let visible = visibleLeftTools
+        guard visIdx < visible.count else { return 0 }
+        let tileID = visible[visIdx]
+        guard tileID != drag.id else { return 0 }
+
+        let isTargetLeft = drag.targetRail == .left
+        let tgt = drag.targetIndex
+
+        if drag.fromRail == .left, let src = visible.firstIndex(of: drag.id) {
+            // Tile came from this rail — animate existing tiles around the gap
+            if isTargetLeft {
+                if src < tgt { if visIdx > src && visIdx <= tgt { return -tileStep } }
+                else         { if visIdx < src && visIdx >= tgt { return  tileStep } }
+            } else {
+                // Tile has left this rail — close the gap
+                if visIdx > src { return -tileStep }
+            }
+        } else if isTargetLeft {
+            // Tile coming in from the right rail or drawer — open a gap
+            if visIdx >= tgt { return tileStep }
+        }
+        return 0
+    }
+
+    /// Y-shift for a non-dragged tile in the right rail.
+    private func rightShift(visIdx: Int) -> CGFloat {
+        guard let drag = activeDrag else { return 0 }
+        let visible = visibleRightTools
+        guard visIdx < visible.count else { return 0 }
+        let tileID = visible[visIdx]
+        guard tileID != drag.id else { return 0 }
+
+        let isTargetRight = drag.targetRail == .right
+        let tgt = drag.targetIndex
+
+        if drag.fromRail == .right, let src = visible.firstIndex(of: drag.id) {
+            if isTargetRight {
+                if src < tgt { if visIdx > src && visIdx <= tgt { return -tileStep } }
+                else         { if visIdx < src && visIdx >= tgt { return  tileStep } }
+            } else {
+                if visIdx > src { return -tileStep }
+            }
+        } else if isTargetRight {
+            if visIdx >= tgt { return tileStep }
+        }
+        return 0
+    }
+
+    private func startDragFromDrawer(id: String, at pt: CGPoint) {
+        guard activeDrag == nil else { return }
+        let (rail, idx) = computeTarget(pt: pt)
+        activeDrag = RailDrag(id: id, fromRail: nil, globalLocation: pt,
+                              targetRail: rail, targetIndex: idx)
+    }
+
+    private func commitDrag() {
+        guard let drag = activeDrag else { return }
+        defer { activeDrag = nil }
+
+        let id = drag.id
+        let toRail = drag.targetRail
+        let toIdx = drag.targetIndex
+
+        var leftOrder = prefs.leftRailOrder
+        var rightOrder = prefs.rightRailOrder
+
+        // Remove from source
+        if drag.fromRail == .left  { leftOrder.removeAll  { $0 == id } }
+        if drag.fromRail == .right { rightOrder.removeAll { $0 == id } }
+        // If from drawer: unhide the tool and it'll be inserted below
+        if drag.fromRail == nil    { prefs.hiddenTools.remove(id) }
+
+        // Insert at target slot
+        func insert(id: String, into order: inout [String], at visIdx: Int, hiddenSet: Set<String>) {
+            let visible = order.filter { !hiddenSet.contains($0) }
+            if visIdx >= visible.count {
+                order.append(id)
+            } else {
+                let anchor = visible[visIdx]
+                if let i = order.firstIndex(of: anchor) {
+                    order.insert(id, at: i)
+                } else {
+                    order.append(id)
+                }
+            }
+        }
+
+        let hidden = prefs.hiddenTools
+        if toRail == .left  { insert(id: id, into: &leftOrder,  at: toIdx, hiddenSet: hidden) }
+        if toRail == .right { insert(id: id, into: &rightOrder, at: toIdx, hiddenSet: hidden) }
+
+        prefs.leftRailOrder  = leftOrder
+        prefs.rightRailOrder = rightOrder
     }
 
     // MARK: - Annotation flow

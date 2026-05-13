@@ -268,33 +268,44 @@ struct ShapesPopover: View {
     @Binding var selectedTool: DrawingTool
     @Binding var isDrawingEnabled: Bool
     let onPick: () -> Void
+    var visibleShapes: [ShapeTool] = ShapeTool.allCases
 
     var body: some View {
         VStack(spacing: 0) {
-            ForEach(ShapeTool.allCases) { tool in
-                Button {
-                    selectedTool = .shape(tool)
-                    if !isDrawingEnabled { isDrawingEnabled = true }
-                    onPick()
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: tool.systemImage)
-                            .frame(width: 22)
-                        Text(tool.displayName)
-                            .font(.body)
-                        Spacer()
-                        if case .shape(let s) = selectedTool, s == tool {
-                            Image(systemName: "checkmark")
-                                .foregroundStyle(.orange)
-                        }
-                    }
-                    .frame(minWidth: 200)
+            if visibleShapes.isEmpty {
+                Text("No shapes enabled\nEnable some in Customize")
+                    .font(.system(size: 13, design: .monospaced))
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                }
-                .buttonStyle(.plain)
-                if tool != ShapeTool.allCases.last {
-                    Divider()
+                    .padding(.vertical, 20)
+                    .frame(minWidth: 200)
+            } else {
+                ForEach(visibleShapes) { tool in
+                    Button {
+                        selectedTool = .shape(tool)
+                        if !isDrawingEnabled { isDrawingEnabled = true }
+                        onPick()
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: tool.systemImage)
+                                .frame(width: 22)
+                            Text(tool.displayName)
+                                .font(.body)
+                            Spacer()
+                            if case .shape(let s) = selectedTool, s == tool {
+                                Image(systemName: "checkmark")
+                                    .foregroundStyle(.orange)
+                            }
+                        }
+                        .frame(minWidth: 200)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                    }
+                    .buttonStyle(.plain)
+                    if tool != visibleShapes.last {
+                        Divider()
+                    }
                 }
             }
         }

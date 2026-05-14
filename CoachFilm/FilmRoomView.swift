@@ -1348,11 +1348,11 @@ struct FilmRoomView: View {
         var leftOrder = prefs.leftRailOrder
         var rightOrder = prefs.rightRailOrder
 
-        // Remove from source
-        if drag.fromRail == .left  { leftOrder.removeAll  { $0 == id } }
-        if drag.fromRail == .right { rightOrder.removeAll { $0 == id } }
-        // If from drawer: unhide the tool and it'll be inserted below
-        if drag.fromRail == nil    { prefs.hiddenTools.remove(id) }
+        // A tool must live in exactly one rail — remove from both unconditionally.
+        leftOrder.removeAll  { $0 == id }
+        rightOrder.removeAll { $0 == id }
+        // If from drawer: unhide the tool so it's visible after insertion.
+        if drag.fromRail == nil { prefs.hiddenTools.remove(id) }
 
         // Insert at target slot
         func insert(id: String, into order: inout [String], at visIdx: Int, hiddenSet: Set<String>) {

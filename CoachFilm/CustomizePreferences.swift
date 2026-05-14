@@ -84,23 +84,24 @@ final class CustomizePreferences: ObservableObject {
         let savedStroke = UserDefaults.standard.double(forKey: "cf.strokeSize")
         self.strokeSize = savedStroke > 0 ? CGFloat(savedStroke) : 6.0
 
-        // Load rail order (migrate: append any IDs missing from the saved array).
-        let left: [String]
-        if let saved = UserDefaults.standard.array(forKey: "cf.leftRailOrder") as? [String] {
-            let missing = Self.defaultLeftOrder.filter { !saved.contains($0) }
-            left = saved + missing
-        } else {
-            left = Self.defaultLeftOrder
-        }
-        self.leftRailOrder = left
+        // Load rail order. Rules:
+        // 1. Respect whatever the user persisted.
+        // 2. No ID may appear in both rails — left rail wins on conflict.
+        // 3. Any default ID absent from both rails gets appended to its default rail.
+        let savedLeft  = UserDefaults.standard.array(forKey: "cf.leftRailOrder")  as? [String] ?? Self.defaultLeftOrder
+        let savedRight = UserDefaults.standard.array(forKey: "cf.rightRailOrder") as? [String] ?? Self.defaultRightOrder
 
-        let right: [String]
-        if let saved = UserDefaults.standard.array(forKey: "cf.rightRailOrder") as? [String] {
-            let missing = Self.defaultRightOrder.filter { !saved.contains($0) }
-            right = saved + missing
-        } else {
-            right = Self.defaultRightOrder
-        }
-        self.rightRailOrder = right
+        // Deduplicate within each saved array, then strip right of anything left owns.
+        var seen = Set<String>()
+        let cleanLeft  = savedLeft.filter  { seen.insert($0).inserted }
+        let cleanRight = savedRight.filter { !cleanLeft.contains($0) && seen.insert($0).inserted }
+
+        // Append defaults not yet placed in either rail.
+        let placed = Set(cleanLeft + cleanRight)
+        let missingLeft  = Self.defaultLeftOrder.filter  { !placed.contains($0) }
+        let missingRight = Self.defaultRightOrder.filter { !placed.contains($0) && !Set(cleanLeft + missingLeft).contains($0) }
+
+        self.leftRailOrder  = cleanLeft  + missingLeft
+        self.rightRailOrder = cleanRight + missingRight
     }
 }

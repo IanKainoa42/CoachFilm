@@ -220,7 +220,7 @@ struct FilmRoomView: View {
 
     private var videoCanvasStack: some View {
         GeometryReader { canvasGeo in
-            ZoomableContainer {
+            ZoomableContainer(onTwoFingerSwipeUp: { clearEverything() }) {
                 ZStack {
                     VideoPlayerView(player: player.player)
 
@@ -232,7 +232,7 @@ struct FilmRoomView: View {
                         onPencilDoubleTap: { handle(settings.doubleTapAction) },
                         onPencilSqueeze:   { handle(settings.squeezeAction) },
                         onTwoFingerTap:    { player.togglePlayPause() },
-                        onTwoFingerSwipeUp: { clearEverything() },
+                        onTwoFingerSwipeUp: {},
                         onUserBeganDrawing: { beginInputSession(); isUserDrawing = true },
                         onUserLiftedTool: { isUserDrawing = false },
                         onUserEndedDrawing: { drawing in commitDrawing(drawing); isUserDrawing = false },

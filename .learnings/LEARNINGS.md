@@ -266,6 +266,13 @@
   `info.properties`. Symptom is a plist edit "disappearing" after a
   rebuild.
 
+## 2026-05-14 — UISwipeGestureRecognizer inside UIScrollView: add to scroll view, not child view
+
+- **Category:** best_practice
+- **What happened:** `onTwoFingerSwipeUp` callback was defined in `PencilCanvasView` (inside the `ZoomableContainer` UIScrollView) but the gesture was never wired. Adding a `UISwipeGestureRecognizer` to the `PKCanvasView` (a child of the scroll view) didn't work — the scroll view's `panGestureRecognizer` claimed the touch first because pans start recognizing before swipes reach threshold.
+- **Rule:** Multi-finger swipe gestures that need to beat a UIScrollView's pan must be added to the scroll view itself (not a child view), and the pan must be forced to wait: `scrollView.panGestureRecognizer.require(toFail: swipeGR)`. Adding the gesture inside the scroll view hierarchy (even with simultaneous recognition) is unreliable because the pan claims the touch stream too early.
+- **How to apply:** Any time a swipe-to-action conflicts with a UIScrollView pan in this project, put the swipe on `ZoomableContainer`'s scroll view and use `require(toFail:)`. Two-finger tap works from inside the hierarchy because taps are discrete and don't compete with pan.
+
 ## 2026-05-04 — Rebuilding and reopening Mac Catalyst apps requires explicitly killing the old process first
 
 - **Category:** best_practice

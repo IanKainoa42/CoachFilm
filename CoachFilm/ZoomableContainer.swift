@@ -5,8 +5,10 @@ import UIKit
 /// using a underlying UIScrollView for smooth, native-feeling interaction.
 struct ZoomableContainer<Content: View>: UIViewRepresentable {
     let content: Content
+    var onTwoFingerSwipeUp: () -> Void = {}
 
-    init(@ViewBuilder content: () -> Content) {
+    init(onTwoFingerSwipeUp: @escaping () -> Void = {}, @ViewBuilder content: () -> Content) {
+        self.onTwoFingerSwipeUp = onTwoFingerSwipeUp
         self.content = content()
     }
 
@@ -34,26 +36,42 @@ struct ZoomableContainer<Content: View>: UIViewRepresentable {
             hostedView.heightAnchor.constraint(equalTo: scrollView.frameLayoutGuide.heightAnchor)
         ])
 
+        // Two-finger swipe up lives on the scroll view so it wins over the pan gesture.
+        // requiresExclusiveTouchType = false lets it fire even when Pencil is on screen.
+        let swipeUp = UISwipeGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTwoFingerSwipeUp))
+        swipeUp.numberOfTouchesRequired = 3
+        swipeUp.direction = .up
+        swipeUp.requiresExclusiveTouchType = false
+        scrollView.panGestureRecognizer.require(toFail: swipeUp)
+        scrollView.addGestureRecognizer(swipeUp)
+
         return scrollView
     }
 
     func updateUIView(_ uiView: UIScrollView, context: Context) {
         context.coordinator.hostingController.rootView = content
+        context.coordinator.onTwoFingerSwipeUp = onTwoFingerSwipeUp
     }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(hostingController: UIHostingController(rootView: content))
+        Coordinator(hostingController: UIHostingController(rootView: content), onTwoFingerSwipeUp: onTwoFingerSwipeUp)
     }
 
     class Coordinator: NSObject, UIScrollViewDelegate {
         var hostingController: UIHostingController<Content>
+        var onTwoFingerSwipeUp: () -> Void
 
-        init(hostingController: UIHostingController<Content>) {
+        init(hostingController: UIHostingController<Content>, onTwoFingerSwipeUp: @escaping () -> Void) {
             self.hostingController = hostingController
+            self.onTwoFingerSwipeUp = onTwoFingerSwipeUp
         }
 
         func viewForZooming(in scrollView: UIScrollView) -> UIView? {
             return hostingController.view
+        }
+
+        @objc func handleTwoFingerSwipeUp() {
+            onTwoFingerSwipeUp()
         }
     }
 }

@@ -96,6 +96,11 @@ struct PencilCanvasView: UIViewRepresentable {
         doubleTap.numberOfTouchesRequired = 2
         canvas.addGestureRecognizer(doubleTap)
 
+        // Apple Pencil gestures (double-tap + squeeze)
+        let pencilInteraction = UIPencilInteraction()
+        pencilInteraction.delegate = context.coordinator
+        canvas.addInteraction(pencilInteraction)
+
         return canvas
     }
 
@@ -108,7 +113,7 @@ struct PencilCanvasView: UIViewRepresentable {
         Coordinator(self)
     }
 
-    class Coordinator: NSObject, PKCanvasViewDelegate {
+    class Coordinator: NSObject, PKCanvasViewDelegate, UIPencilInteractionDelegate {
         var parent: PencilCanvasView
         private var pendingCommit = false
 
@@ -138,6 +143,19 @@ struct PencilCanvasView: UIViewRepresentable {
 
         @objc func handleTwoFingerTap() {
             parent.onTwoFingerTap()
+        }
+
+        // MARK: - UIPencilInteractionDelegate
+
+        func pencilInteractionDidTap(_ interaction: UIPencilInteraction) {
+            parent.onPencilDoubleTap()
+        }
+
+        @available(iOS 17.5, *)
+        func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveSqueeze squeeze: UIPencilInteraction.Squeeze) {
+            if squeeze.phase == .ended {
+                parent.onPencilSqueeze()
+            }
         }
     }
 }

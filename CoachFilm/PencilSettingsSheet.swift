@@ -38,7 +38,7 @@ struct PencilSettingsSheet: View {
                               title: "Two-finger tap",
                               detail: "Play / Pause")
                     fingerRow(icon: "hand.draw.fill",
-                              title: "Two-finger swipe up",
+                              title: "Three-finger swipe up",
                               detail: "Clear canvas")
                 } header: {
                     Text("Finger Gestures")

@@ -19,6 +19,7 @@ targets:
     info:
       path: CoachFilm/Info.plist
       properties:
+        ITSAppUsesNonExemptEncryption: false
         UILaunchScreen:
           UIColorName: ""
         UIRequiresFullScreen: true

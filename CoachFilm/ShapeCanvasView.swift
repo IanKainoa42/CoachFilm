@@ -67,6 +67,22 @@ final class ShapeCanvas: UIView {
     private let lineWidth: CGFloat = 4
     private let angleSnapDistance: CGFloat = 44
 
+    private func normalize(_ p: CGPoint) -> CGPoint {
+        let w = bounds.width, h = bounds.height
+        guard w > 0, h > 0 else { return p }
+        return CGPoint(x: p.x / w, y: p.y / h)
+    }
+
+    private func normalizeRect(_ r: CGRect) -> CGRect {
+        let w = bounds.width, h = bounds.height
+        guard w > 0, h > 0 else { return r }
+        return CGRect(x: r.minX / w, y: r.minY / h, width: r.width / w, height: r.height / h)
+    }
+
+    private func denorm(_ p: CGPoint) -> CGPoint {
+        CGPoint(x: p.x * bounds.width, y: p.y * bounds.height)
+    }
+
     init() {
         super.init(frame: .zero)
         backgroundColor = .clear
@@ -116,11 +132,11 @@ final class ShapeCanvas: UIView {
 
         switch tool {
         case .line:
-            commit(.line(start: start, end: end))
+            commit(.line(start: normalize(start), end: normalize(end)))
         case .rectangle:
-            commit(.rectangle(rect: rectBetween(start, end)))
+            commit(.rectangle(rect: normalizeRect(rectBetween(start, end))))
         case .ellipse:
-            commit(.ellipse(rect: rectBetween(start, end)))
+            commit(.ellipse(rect: normalizeRect(rectBetween(start, end))))
         case .angle:
             commitAngleLeg(start: start, end: end)
         }
@@ -156,7 +172,7 @@ final class ShapeCanvas: UIView {
                 (pending.end,   pending.start, start, distance(pending.end,   end)),
             ]
             if let best = candidates.min(by: { $0.dist < $1.dist }), best.dist < angleSnapDistance {
-                commit(.angle(rayA: best.rayA, vertex: best.vertex, rayB: best.rayB))
+                commit(.angle(rayA: normalize(best.rayA), vertex: normalize(best.vertex), rayB: normalize(best.rayB)))
                 pendingAngleLeg = nil
                 return
             }
@@ -176,7 +192,11 @@ final class ShapeCanvas: UIView {
         ctx.setLineJoin(.round)
 
         for shape in shapes {
-            drawShape(shape, in: ctx)
+            let denormed = ShapeAnnotation(id: shape.id,
+                                           kind: ShapeAnnotation.denormalizeKind(shape.kind, in: bounds.size),
+                                           color: shape.color,
+                                           lineWidth: shape.lineWidth)
+            drawShape(denormed, in: ctx)
         }
 
         if let pending = pendingAngleLeg {

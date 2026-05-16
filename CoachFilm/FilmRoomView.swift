@@ -77,6 +77,10 @@ struct FilmRoomView: View {
     /// wiped preloaded saved annotations along with the live ink.
     @State private var liveSnapshots: [LiveSnapshot] = []
 
+    @StateObject private var zoomProxy = ZoomProxy()
+
+    private var isPhone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+
     private static let speedSteps: [Float] = [0.25, 0.5, 1.0, 1.5, 2.0]
 
     /// Canonical list of hideable tool IDs used by both the rail filter and the customize drawer.
@@ -112,7 +116,7 @@ struct FilmRoomView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let isLandscapeRegular = sizeClass != .compact && geo.size.width > geo.size.height
+            let isLandscapeRegular = geo.size.width > geo.size.height
 
             Group {
                 if isLandscapeRegular {
@@ -220,7 +224,11 @@ struct FilmRoomView: View {
 
     private var videoCanvasStack: some View {
         GeometryReader { canvasGeo in
-            ZoomableContainer(onTwoFingerSwipeUp: { clearEverything() }) {
+            ZoomableContainer(
+                onTwoFingerSwipeUp: { clearEverything() },
+                disablePinchZoom: isPhone && activeShapeTool != nil,
+                proxy: zoomProxy
+            ) {
                 ZStack {
                     VideoPlayerView(player: player.player)
 
@@ -271,7 +279,7 @@ struct FilmRoomView: View {
     private var landscapeLayout: some View {
         ZStack {
             Theme.Palette.screenBG.ignoresSafeArea()
-            videoCanvasStack.ignoresSafeArea()
+            videoCanvasStack
             landscapeRailsOverlay
                 .opacity(prefs.dimRails && isUserDrawing ? 0.18 : 1.0)
                 .animation(.easeOut(duration: 0.15), value: isUserDrawing)
@@ -288,7 +296,7 @@ struct FilmRoomView: View {
                     .transition(.move(edge: .trailing))
                 }
                 .padding(.trailing, prefs.railSize.width + 8)
-                .ignoresSafeArea()
+                .ignoresSafeArea(edges: .vertical)
             }
 
             // Banner
@@ -300,6 +308,19 @@ struct FilmRoomView: View {
                 }
                 .padding(.top, 18)
                 .ignoresSafeArea(edges: .horizontal)
+            }
+
+            // Zoom buttons — iPhone landscape only
+            if isPhone {
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        zoomButtonPair
+                            .padding(.trailing, prefs.railSize.width + 12)
+                            .padding(.bottom, 56)
+                    }
+                }
             }
 
             // Floating tile that follows the finger during drag
@@ -444,9 +465,11 @@ struct FilmRoomView: View {
 
             Spacer(minLength: 0)
 
-            // Settings — always visible, always bottom, not reorderable
-            RailTile(systemImage: "gearshape", isCustomizing: appState.isCustomizing) {
-                showSettingsSheet = true
+            // Settings — iPad only (Apple Pencil settings are irrelevant on iPhone)
+            if !isPhone {
+                RailTile(systemImage: "gearshape", isCustomizing: appState.isCustomizing) {
+                    showSettingsSheet = true
+                }
             }
         }
     }
@@ -470,14 +493,14 @@ struct FilmRoomView: View {
                 isCustomizing: appState.isCustomizing,
                 onHide: { prefs.hiddenTools.insert("undo") },
                 wobblePhase: wobblePhase
-            ) { canvas.undoManager?.undo() }
+            ) { performUndo() }
         case "redo":
             RailTile(
                 systemImage: "arrow.uturn.forward",
                 isCustomizing: appState.isCustomizing,
                 onHide: { prefs.hiddenTools.insert("redo") },
                 wobblePhase: wobblePhase
-            ) { canvas.undoManager?.redo() }
+            ) { performRedo() }
         default:                 EmptyView()
         }
     }
@@ -669,7 +692,7 @@ struct FilmRoomView: View {
                 onHide: { prefs.hiddenTools.insert("undo") },
                 wobblePhase: wobblePhase
             ) {
-                canvas.undoManager?.undo()
+                performUndo()
             }
         case "redo":
             RailTile(
@@ -678,7 +701,7 @@ struct FilmRoomView: View {
                 onHide: { prefs.hiddenTools.insert("redo") },
                 wobblePhase: wobblePhase
             ) {
-                canvas.undoManager?.redo()
+                performRedo()
             }
         default:
             // Any tool dragged from the left rail renders with its full action
@@ -864,10 +887,12 @@ struct FilmRoomView: View {
 
             portraitShareButton
 
-            Button { showSettingsSheet = true } label: {
-                chromeIcon("gearshape.fill")
+            if !isPhone {
+                Button { showSettingsSheet = true } label: {
+                    chromeIcon("gearshape.fill")
+                }
+                .accessibilityLabel("Gesture settings")
             }
-            .accessibilityLabel("Gesture settings")
         }
         .frame(height: 56)
     }
@@ -944,6 +969,34 @@ struct FilmRoomView: View {
                 RoundedRectangle(cornerRadius: Theme.Metrics.videoRadius)
                     .stroke(Theme.Palette.railBorder, lineWidth: 1)
             )
+            .overlay(alignment: .bottomTrailing) {
+                if isPhone {
+                    zoomButtonPair.padding(8)
+                }
+            }
+    }
+
+    private var zoomButtonPair: some View {
+        VStack(spacing: 4) {
+            Button { zoomProxy.zoomIn() } label: {
+                Image(systemName: "plus.magnifyingglass")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.Palette.txt)
+                    .frame(width: 34, height: 34)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.Palette.railBorder, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            Button { zoomProxy.zoomOut() } label: {
+                Image(systemName: "minus.magnifyingglass")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.Palette.txt)
+                    .frame(width: 34, height: 34)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.Palette.railBorder, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+        }
     }
 
     private var portraitToolDock: some View {
@@ -1012,11 +1065,11 @@ struct FilmRoomView: View {
             }
 
             dockTile(icon: "arrow.uturn.backward", label: "Undo") {
-                canvas.undoManager?.undo()
+                performUndo()
             }
 
             dockTile(icon: "arrow.uturn.forward", label: "Redo") {
-                canvas.undoManager?.redo()
+                performRedo()
             }
 
             dockTile(icon: "trash", label: "Clear", tint: .danger) {
@@ -1450,6 +1503,34 @@ struct FilmRoomView: View {
         refreshActiveAnnotation(at: player.currentTime)
     }
 
+    private func performUndo() {
+        if let id = activeAnnotationID,
+           var ann = annotations.annotation(id: id),
+           !ann.shapes.isEmpty {
+            ann.shapes.removeLast()
+            annotations.setShapes(for: id, shapes: ann.shapes)
+            if let refreshed = annotations.annotation(id: id) {
+                appState.activeShapes = refreshed.shapes
+            }
+        } else {
+            canvas.undoManager?.undo()
+            DispatchQueue.main.async {
+                guard let id = self.activeAnnotationID else { return }
+                self.annotations.updateDrawing(for: id, drawing: self.canvas.drawing)
+                self.annotations.deleteIfEmpty(id: id)
+            }
+        }
+    }
+
+    private func performRedo() {
+        canvas.undoManager?.redo()
+        DispatchQueue.main.async {
+            guard let id = self.activeAnnotationID else { return }
+            self.annotations.updateDrawing(for: id, drawing: self.canvas.drawing)
+            self.annotations.deleteIfEmpty(id: id)
+        }
+    }
+
     private func commitShape(_ shape: ShapeAnnotation) {
         if appState.isLiveMode {
             // Render the shape into a UIImage and push to the live overlay,
@@ -1554,17 +1635,7 @@ struct FilmRoomView: View {
             appState.selectedTool = lastTool
             lastTool = current
         case .undo:
-            if let id = activeAnnotationID,
-               var ann = annotations.annotation(id: id),
-               !ann.shapes.isEmpty {
-                ann.shapes.removeLast()
-                annotations.setShapes(for: id, shapes: ann.shapes)
-                if let refreshed = annotations.annotation(id: id) {
-                    appState.activeShapes = refreshed.shapes
-                }
-            } else {
-                canvas.undoManager?.undo()
-            }
+            performUndo()
         case .clear:
             clearEverything()
         case .playPause:
@@ -1643,13 +1714,14 @@ struct LiveSnapshot: Identifiable {
         format.scale = 0
         format.opaque = false
         let renderer = UIGraphicsImageRenderer(size: canvasSize, format: format)
+        let kind = ShapeAnnotation.denormalizeKind(shape.kind, in: canvasSize)
         return renderer.image { ctx in
             let cg = ctx.cgContext
             cg.setLineCap(.round)
             cg.setLineJoin(.round)
             cg.setStrokeColor(shape.color.cgColor)
             cg.setLineWidth(shape.lineWidth)
-            switch shape.kind {
+            switch kind {
             case .line(let s, let e):
                 cg.move(to: s); cg.addLine(to: e); cg.strokePath()
             case .rectangle(let r):

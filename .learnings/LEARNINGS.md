@@ -301,3 +301,21 @@
 - **How to apply:** When debugging physical iPad behavior and the simulator
   doesn't reproduce. Skip the log-streaming attempt entirely for
   CoreDevice-only iPads — go straight to on-screen overlay.
+
+## 2026-05-15 — AVPlayerLayer backing layer: don't set playerLayer.frame = bounds in layoutSubviews
+
+- **Category:** best_practice
+- **What happened:** `PlayerContainerView` used `override static var layerClass = AVPlayerLayer.self` (backing layer pattern) and called `playerLayer.frame = bounds` in `layoutSubviews`. This fights UIKit's own frame management for the backing layer and can override `videoGravity` calculations, causing fill (resizeAspectFill-like) behavior even when `videoGravity = .resizeAspect` is set.
+- **Rule:** When the view's own layer IS the AVPlayerLayer (layerClass override), never set `playerLayer.frame` manually. UIKit owns the backing layer frame. Also enforce `videoGravity` in `updateUIView` to prevent silent resets.
+
+## 2026-05-15 — ignoresSafeArea on video canvas clips content behind home indicator
+
+- **Category:** best_practice
+- **What happened:** `videoCanvasStack.ignoresSafeArea()` in the landscape layout made the video canvas fill the entire screen including the home indicator safe area. `resizeAspect` centers the 16:9 content within the full screen bounds, so the bottom edge of the video aligns with the physical screen bottom — hidden behind the home indicator.
+- **Rule:** In the landscape layout, use `.ignoresSafeArea()` only on the background color view (for full-bleed black). The video canvas itself should respect safe areas so the content is centered within the visible region.
+
+## 2026-05-15 — Customize drawer ignoresSafeArea causes overlap with right rail on iPhone
+
+- **Category:** best_practice
+- **What happened:** The customize drawer HStack used `.ignoresSafeArea()`, making its trailing padding measured from the full screen edge. The right rail uses safe-area-insetted positioning. On iPhone with a Dynamic Island trailing safe area (~26pt), the drawer's trailing edge extended 26pt into the right rail area.
+- **Rule:** Use `.ignoresSafeArea(edges: .vertical)` on the customize drawer so horizontal padding aligns with the safe area (where the rail is), but the drawer still fills full screen height.

@@ -18,15 +18,13 @@ struct VideoPlayerView: UIViewRepresentable {
         if uiView.playerLayer.player !== player {
             uiView.playerLayer.player = player
         }
+        if uiView.playerLayer.videoGravity != .resizeAspect {
+            uiView.playerLayer.videoGravity = .resizeAspect
+        }
     }
 }
 
 final class PlayerContainerView: UIView {
     override static var layerClass: AnyClass { AVPlayerLayer.self }
     var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
-    
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        playerLayer.frame = bounds
-    }
 }

@@ -242,16 +242,17 @@ final class AnnotatedVideoExporter {
             ctx.setLineCap(.round)
             ctx.setLineJoin(.round)
             for shape in annotation.shapes {
-                Self.drawShape(shape, in: ctx)
+                Self.drawShape(shape, canvasSize: canvasSize, in: ctx)
             }
         }
     }
 
-    static func drawShape(_ shape: ShapeAnnotation, in ctx: CGContext) {
+    static func drawShape(_ shape: ShapeAnnotation, canvasSize: CGSize, in ctx: CGContext) {
+        let kind = ShapeAnnotation.denormalizeKind(shape.kind, in: canvasSize)
         ctx.saveGState()
         ctx.setStrokeColor(shape.color.cgColor)
         ctx.setLineWidth(shape.lineWidth)
-        switch shape.kind {
+        switch kind {
         case .line(let s, let e):
             ctx.move(to: s); ctx.addLine(to: e); ctx.strokePath()
         case .rectangle(let r):

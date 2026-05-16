@@ -53,6 +53,23 @@ struct ShapeAnnotation: Identifiable, Equatable {
     }
 }
 
+extension ShapeAnnotation {
+    /// Denormalize [0,1] coordinates back to pixel space for a given canvas size.
+    static func denormalizeKind(_ kind: ShapeKind, in size: CGSize) -> ShapeKind {
+        func pt(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x * size.width, y: p.y * size.height) }
+        func rc(_ r: CGRect) -> CGRect {
+            CGRect(x: r.minX * size.width, y: r.minY * size.height,
+                   width: r.width * size.width, height: r.height * size.height)
+        }
+        switch kind {
+        case .line(let s, let e):          return .line(start: pt(s), end: pt(e))
+        case .rectangle(let r):            return .rectangle(rect: rc(r))
+        case .ellipse(let r):              return .ellipse(rect: rc(r))
+        case .angle(let a, let v, let b):  return .angle(rayA: pt(a), vertex: pt(v), rayB: pt(b))
+        }
+    }
+}
+
 extension UIColor {
     var coachHex: String {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0

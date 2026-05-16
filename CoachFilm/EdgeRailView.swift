@@ -83,6 +83,7 @@ struct RailTile: View {
                 }
                 .scaleEffect(isPulsing && pulse ? 1.06 : 1.0)
                 .opacity(isPulsing ? (pulse ? 1.0 : 0.65) : 1.0)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .rotationEffect(.degrees(isCustomizing ? (wobbleForward ? 1.2 : -1.2) : 0))

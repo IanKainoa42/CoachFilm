@@ -22,6 +22,19 @@ platform :ios do
     )
   end
 
+  desc "Update what's to test note on the latest build"
+  lane :set_note do |options|
+    UI.user_error!("Pass build: <number>, e.g. fastlane ios set_note build:12 note:'...'") unless options[:build]
+    upload_to_testflight(
+      app_identifier: "com.ianrichardson.coachfilm",
+      distribute_only: true,
+      changelog: options[:note] || "",
+      build_number: options[:build],
+      app_version: "1.0",
+      skip_waiting_for_build_processing: true
+    )
+  end
+
   desc "Push a new beta build to TestFlight"
   lane :beta do
     project_root = File.expand_path("..", Dir.pwd)

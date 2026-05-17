@@ -23,6 +23,14 @@ For _fastlane_ installation instructions, see [Installing _fastlane_](https://do
 
 Register bundle ID and create app on App Store Connect
 
+### ios set_note
+
+```sh
+[bundle exec] fastlane ios set_note
+```
+
+Update what's to test note on the latest build
+
 ### ios beta
 
 ```sh

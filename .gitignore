@@ -35,3 +35,7 @@ fastlane/test_output/
 *.xcarchive
 *.mobileprovision
 exportOptions.plist
+
+# App Store artifacts (uploaded directly to ASC, not in repo)
+AppStoreScreenshots/
+*_UPLOAD_*.mp4

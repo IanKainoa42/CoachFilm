@@ -79,7 +79,8 @@ final class PlayerViewModel: ObservableObject {
     }
 
     /// Smooth seek using the cancel-pending-seeks pattern.
-    /// `precise == false` uses infinite tolerance (snappy preview during a drag).
+    /// `precise == false` uses a tight tolerance (~one frame at 30fps) so the
+    /// displayed frame visibly tracks the drag instead of latching to keyframes.
     /// `precise == true` snaps to the exact frame (use on drag end).
     func seekSmoothly(to seconds: Double, precise: Bool) {
         let clamped = max(0, min(seconds, max(duration, 0)))
@@ -101,7 +102,7 @@ final class PlayerViewModel: ObservableObject {
         pendingPrecise = false
         isSeekInProgress = true
 
-        let tolerance: CMTime = precise ? .zero : .positiveInfinity
+        let tolerance: CMTime = precise ? .zero : CMTime(value: 1, timescale: 30)
         player.seek(to: target, toleranceBefore: tolerance, toleranceAfter: tolerance) { [weak self] _ in
             Task { @MainActor in
                 guard let self else { return }
@@ -140,7 +141,9 @@ final class PlayerViewModel: ObservableObject {
     }
 
     private func addPeriodicTimeObserver() {
-        let interval = CMTime(seconds: 0.1, preferredTimescale: 600)
+        // ~30Hz so the playhead tracks smoothly during playback instead of
+        // jumping in visible 100ms steps.
+        let interval = CMTime(value: 1, timescale: 30)
         timeObserverToken = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
             guard let self else { return }
             // Don't fight the user during a scrub

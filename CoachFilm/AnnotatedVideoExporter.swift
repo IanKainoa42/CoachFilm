@@ -86,7 +86,10 @@ final class AnnotatedVideoExporter {
             CMTimeRange(start: .zero, duration: durationCM),
             of: videoTrack, at: .zero
         )
-        compVideoTrack.preferredTransform = preferredXform
+        // Intentionally NOT setting compVideoTrack.preferredTransform — the
+        // custom compositor applies `instruction.preferredTransform` to the
+        // source CIImage itself. Setting it here causes a double-apply
+        // (90° + 90° = 180° rotation) on portrait-shot clips.
 
         if let audioTrack = try await asset.loadTracks(withMediaType: .audio).first,
            let compAudioTrack = composition.addMutableTrack(
@@ -353,10 +356,15 @@ final class AnnotationCompositor: NSObject, AVVideoCompositing {
 
         let timeSec = CMTimeGetSeconds(request.compositionTime)
 
-        // Source frame, transformed into display orientation.
+        // Source frame, oriented for display.
+        // preferredTransform is authored in y-down (UIKit/AVFoundation) space;
+        // applying it directly to a CIImage (y-up) leaves the result 180° off
+        // from what AVPlayer shows. Convert to the matching EXIF orientation
+        // and let Core Image handle the coordinate-space flip correctly.
         var source = CIImage(cvPixelBuffer: sourceBuf)
-        if !instruction.preferredTransform.isIdentity {
-            source = source.transformed(by: instruction.preferredTransform)
+        let orientation = Self.imageOrientation(from: instruction.preferredTransform)
+        if orientation != .up {
+            source = source.oriented(orientation)
         }
         let extent = source.extent
         if extent.origin.x != 0 || extent.origin.y != 0 {
@@ -384,5 +392,17 @@ final class AnnotationCompositor: NSObject, AVVideoCompositing {
         case instructionMissing
         case noSourceFrame
         case noDestinationBuffer
+    }
+
+    /// AVFoundation `preferredTransform` is authored in y-down display space.
+    /// Map the four canonical phone-camera rotations to their EXIF/CGImage
+    /// orientations so `CIImage.oriented(_:)` produces the same result
+    /// AVPlayer shows. Falls back to `.up` for unrecognized matrices.
+    static func imageOrientation(from t: CGAffineTransform) -> CGImagePropertyOrientation {
+        let (a, b, c, d) = (t.a, t.b, t.c, t.d)
+        if a ==  0, b ==  1, c == -1, d ==  0 { return .right } // portrait (home button bottom)
+        if a ==  0, b == -1, c ==  1, d ==  0 { return .left }  // portrait upside-down
+        if a == -1, b ==  0, c ==  0, d == -1 { return .down }  // landscape, rotated 180°
+        return .up                                              // identity / landscape natural
     }
 }

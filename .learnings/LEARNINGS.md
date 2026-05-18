@@ -319,3 +319,23 @@
 - **Category:** best_practice
 - **What happened:** The customize drawer HStack used `.ignoresSafeArea()`, making its trailing padding measured from the full screen edge. The right rail uses safe-area-insetted positioning. On iPhone with a Dynamic Island trailing safe area (~26pt), the drawer's trailing edge extended 26pt into the right rail area.
 - **Rule:** Use `.ignoresSafeArea(edges: .vertical)` on the customize drawer so horizontal padding aligns with the safe area (where the rail is), but the drawer still fills full screen height.
+
+## 2026-05-17 — AVFoundation preferredTransform vs CIImage: use .oriented(_:), not .transformed(by:)
+
+- **Category:** knowledge_gap
+- **What happened:** Custom `AVVideoCompositing` exported annotated MP4s rotated exactly 180° from what AVPlayer displayed. Source preferredTransform was `[a=0, b=-1, c=1, d=0, tx=0, ty=naturalSize.width]` — AVFoundation's "portrait upside-down" matrix. Code did `source.transformed(by: instruction.preferredTransform)` on the CIImage. Result was 180° off. The first probe-fix (removing `compVideoTrack.preferredTransform = preferredXform` from the composition track, on the theory of double-apply) did NOT fix it — proof that the custom compositor's source frame is delivered raw regardless of the composition track's preferredTransform.
+- **Root cause:** `preferredTransform` is authored in y-down (UIKit/AVFoundation) coordinate space. `CIImage` is y-up. Applying a y-down-authored rotation matrix to a y-up image via `.transformed(by:)` produces a result that, after the y-flip during render to a y-down `CVPixelBuffer`, comes out rotated 180° from what AVPlayer shows for the same source.
+- **Rule:** When applying a video track's `preferredTransform` to a `CIImage` inside a custom `AVVideoCompositing`, do NOT use `.transformed(by: preferredTransform)`. Map the matrix to a `CGImagePropertyOrientation` and use `CIImage.oriented(_:)` — Core Image handles the y-up/y-down conversion correctly. Standard mapping for canonical phone-camera rotations:
+  ```
+  identity (1,0,0,1)        → .up
+  portrait (0,1,-1,0)       → .right        // home button bottom
+  portrait UD (0,-1,1,0)    → .left         // home button top (this clip)
+  landscape 180° (-1,0,0,-1)→ .down
+  ```
+- **How to apply:** Any custom `AVVideoCompositing` that needs to rotate the source frame into display orientation. Implementation lives at `AnnotationCompositor.imageOrientation(from:)` in `AnnotatedVideoExporter.swift`. Translate back to origin after `.oriented()` if extent.origin != (0, 0). Also: do NOT set `compVideoTrack.preferredTransform` on the composition track when using a custom compositor — it has no effect on what the compositor sees, and may confuse downstream consumers.
+
+## 2026-05-17 — AVPlayer scrub with .positiveInfinity tolerance latches to keyframes
+
+- **Category:** knowledge_gap
+- **What happened:** `ScrubberView` called `seekSmoothly(precise: false)` on every drag onChanged, but `seekSmoothly` used `CMTime.positiveInfinity` for "snappy" tolerance. With long-GOP H.264 (keyframes ~1–2s apart), AVPlayer is allowed to serve the nearest keyframe instead of decoding to the exact frame. Visually: scrubber thumb tracks the finger, displayed video frame freezes between keyframes and only updates on release (which forced precise=true).
+- **Rule:** During an interactive scrub, use a tight tolerance (~one frame at 30fps: `CMTime(value: 1, timescale: 30)`), not `.positiveInfinity`. Reserve `.positiveInfinity` for cases where you genuinely don't care which frame is displayed (rare). The cancel-pending-seeks pattern keeps the seek queue from backing up even with tight tolerances.

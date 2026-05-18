@@ -4,6 +4,9 @@ struct AnnotationTimelineView: View {
     @ObservedObject var store: AnnotationStore
     let duration: Double
     let currentTime: Double
+    var onScrubStart: () -> Void = {}
+    var onScrubUpdate: (Double) -> Void = { _ in }
+    var onScrubEnd: (Double) -> Void = { _ in }
 
     private let height: CGFloat = 22
     private let edgeGrabZone: CGFloat = 22
@@ -32,7 +35,10 @@ struct AnnotationTimelineView: View {
                                            end: newEnd,
                                            maxTime: max(duration, 0.1))
                         },
-                        onDelete: { store.delete(id: ann.id) }
+                        onDelete: { store.delete(id: ann.id) },
+                        onScrubStart: onScrubStart,
+                        onScrubUpdate: onScrubUpdate,
+                        onScrubEnd: onScrubEnd
                     )
                 }
 
@@ -63,10 +69,14 @@ private struct AnnotationRibbon: View {
     let currentTime: Double
     let onResize: (Double, Double) -> Void
     let onDelete: () -> Void
+    let onScrubStart: () -> Void
+    let onScrubUpdate: (Double) -> Void
+    let onScrubEnd: (Double) -> Void
 
     @State private var dragMode: DragMode? = nil
     @State private var initialStart: Double = 0
     @State private var initialEnd: Double = 0
+    @State private var lastEdgeTime: Double = 0
 
     private enum DragMode { case left, right, body }
 
@@ -138,6 +148,9 @@ private struct AnnotationRibbon: View {
                     } else {
                         dragMode = .body
                     }
+                    if dragMode == .left || dragMode == .right {
+                        onScrubStart()
+                    }
                 }
                 let dt = secondsPerPoint() * Double(value.translation.width)
                 switch dragMode {
@@ -145,10 +158,14 @@ private struct AnnotationRibbon: View {
                     let newStart = initialStart + dt
                     let clampedStart = min(newStart, initialEnd - 0.1)
                     onResize(clampedStart, initialEnd)
+                    lastEdgeTime = clampedStart
+                    onScrubUpdate(clampedStart)
                 case .right:
                     let newEnd = initialEnd + dt
                     let clampedEnd = max(newEnd, initialStart + 0.1)
                     onResize(initialStart, clampedEnd)
+                    lastEdgeTime = clampedEnd
+                    onScrubUpdate(clampedEnd)
                 case .body:
                     let dur = initialEnd - initialStart
                     let newStart = max(0, min(totalDuration - dur, initialStart + dt))
@@ -158,6 +175,9 @@ private struct AnnotationRibbon: View {
                 }
             }
             .onEnded { _ in
+                if dragMode == .left || dragMode == .right {
+                    onScrubEnd(lastEdgeTime)
+                }
                 dragMode = nil
             }
     }

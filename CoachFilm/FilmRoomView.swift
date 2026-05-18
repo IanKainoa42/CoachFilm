@@ -1211,7 +1211,13 @@ struct FilmRoomView: View {
             AnnotationTimelineView(
                 store: annotations,
                 duration: max(player.duration, 0.1),
-                currentTime: player.currentTime
+                currentTime: player.currentTime,
+                onScrubStart: { player.beginScrubbing() },
+                onScrubUpdate: { t in player.seekSmoothly(to: t, precise: false) },
+                onScrubEnd: { t in
+                    player.seekSmoothly(to: t, precise: true)
+                    player.endScrubbing()
+                }
             )
             ScrubberView(viewModel: player)
                 .frame(height: 18)

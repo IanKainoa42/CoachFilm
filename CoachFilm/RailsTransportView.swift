@@ -14,7 +14,13 @@ struct RailsTransportView: View {
             AnnotationTimelineView(
                 store: annotations,
                 duration: max(viewModel.duration, 0.1),
-                currentTime: viewModel.currentTime
+                currentTime: viewModel.currentTime,
+                onScrubStart: { viewModel.beginScrubbing() },
+                onScrubUpdate: { t in viewModel.seekSmoothly(to: t, precise: false) },
+                onScrubEnd: { t in
+                    viewModel.seekSmoothly(to: t, precise: true)
+                    viewModel.endScrubbing()
+                }
             )
             .padding(.horizontal, 4)
 

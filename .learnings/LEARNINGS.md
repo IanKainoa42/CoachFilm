@@ -344,3 +344,10 @@
 - **Category:** best_practice
 - **What happened:** Adding `.simultaneousGesture(LongPressGesture(minimumDuration: 0.55))` to a LazyVGrid that contains SwiftUI Buttons (with `.buttonStyle(.plain)`) did NOT fire the long-press when the press happened on a Button child. The identical pattern worked fine on a VStack in `EdgeRailView` (landscape rails), so it's specifically a LazyVGrid + Button composition quirk.
 - **Rule:** When you need a long-press to fire alongside a Button tap in SwiftUI — especially inside a LazyVGrid — attach the `.simultaneousGesture(LongPressGesture)` to **each Button at the same view-hierarchy level as the tap**, not to the grid container. Optionally also keep one on the parent for the empty padding region.
+
+## 2026-05-18 — project.yml CURRENT_PROJECT_VERSION drifts behind ASC after fastlane runs
+
+- **Category:** best_practice
+- **What happened:** Shipping build 13 to TestFlight. project.yml had `CURRENT_PROJECT_VERSION: "4"` but the local Vid-e-Note.ipa (built fresh by fastlane the previous day) was actually build 12. Cause: `fastlane increment_build_number` writes to the xcodeproj, but xcodeproj is rebuilt from project.yml each time `xcodegen generate` runs in the `beta` lane — so the next run would have set version back to 4, then incremented to 5 (≤ 12 already on ASC → upload rejected).
+- **Rule:** Before running `fastlane beta`, manually bump `project.yml`'s `CURRENT_PROJECT_VERSION` to **>= the highest build that has ever been built locally or uploaded to ASC**. Confirm via: `unzip -p Vid-e-Note.ipa "Payload/Vid-e-Note.app/Info.plist" | plutil -extract CFBundleVersion raw -` on the most recent local IPA.
+- **How to apply:** In any project where the fastlane lane runs `xcodegen generate` before `increment_build_number`, project.yml is the source of truth post-xcodegen — bump it explicitly. Don't rely on `increment_build_number` alone after xcodegen has run.

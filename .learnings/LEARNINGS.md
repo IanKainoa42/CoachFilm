@@ -339,3 +339,8 @@
 - **Category:** knowledge_gap
 - **What happened:** `ScrubberView` called `seekSmoothly(precise: false)` on every drag onChanged, but `seekSmoothly` used `CMTime.positiveInfinity` for "snappy" tolerance. With long-GOP H.264 (keyframes ~1–2s apart), AVPlayer is allowed to serve the nearest keyframe instead of decoding to the exact frame. Visually: scrubber thumb tracks the finger, displayed video frame freezes between keyframes and only updates on release (which forced precise=true).
 - **Rule:** During an interactive scrub, use a tight tolerance (~one frame at 30fps: `CMTime(value: 1, timescale: 30)`), not `.positiveInfinity`. Reserve `.positiveInfinity` for cases where you genuinely don't care which frame is displayed (rare). The cancel-pending-seeks pattern keeps the seek queue from backing up even with tight tolerances.
+## 2026-05-18 — SwiftUI `.simultaneousGesture` on a LazyVGrid parent doesn't fire when long-pressing on child Buttons
+
+- **Category:** best_practice
+- **What happened:** Adding `.simultaneousGesture(LongPressGesture(minimumDuration: 0.55))` to a LazyVGrid that contains SwiftUI Buttons (with `.buttonStyle(.plain)`) did NOT fire the long-press when the press happened on a Button child. The identical pattern worked fine on a VStack in `EdgeRailView` (landscape rails), so it's specifically a LazyVGrid + Button composition quirk.
+- **Rule:** When you need a long-press to fire alongside a Button tap in SwiftUI — especially inside a LazyVGrid — attach the `.simultaneousGesture(LongPressGesture)` to **each Button at the same view-hierarchy level as the tap**, not to the grid container. Optionally also keep one on the parent for the empty padding region.

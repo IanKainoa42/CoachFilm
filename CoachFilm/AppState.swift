@@ -10,6 +10,7 @@ final class AppState: ObservableObject {
     let settings = GestureSettings()
     let annotations = AnnotationStore()
     let prefs = CustomizePreferences()
+    let onboarding = OnboardingController()
 
     @Published var isLiveMode: Bool = false
     @Published var isDrawingEnabled: Bool = true

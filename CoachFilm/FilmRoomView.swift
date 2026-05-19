@@ -20,6 +20,7 @@ struct FilmRoomView: View {
     @ObservedObject private var player = AppState.shared.player
     @ObservedObject private var settings = AppState.shared.settings
     @ObservedObject private var annotations = AppState.shared.annotations
+    @ObservedObject private var onboarding = AppState.shared.onboarding
 
     @Environment(\.horizontalSizeClass) private var sizeClass
 
@@ -34,6 +35,9 @@ struct FilmRoomView: View {
     @State private var showPhotosPicker = false
     @State private var showFileImporter = false
     @State private var showSettingsSheet = false
+    @State private var showHelpSheet = false
+    @State private var coachAnchors: [String: CGRect] = [:]
+    @State private var hasFiredDrawToggleHint = false
     @State private var importError: String?
 
     // Phase 3 preferences + customize
@@ -118,15 +122,57 @@ struct FilmRoomView: View {
         GeometryReader { geo in
             let isLandscapeRegular = geo.size.width > geo.size.height
 
-            Group {
-                if isLandscapeRegular {
-                    landscapeLayout
-                } else {
-                    portraitLayout
+            ZStack {
+                Group {
+                    if isLandscapeRegular {
+                        landscapeLayout
+                    } else {
+                        portraitLayout
+                    }
                 }
+
+                if let mark = onboarding.activeMark {
+                    CoachMarkOverlay(
+                        mark: mark,
+                        anchors: coachAnchors,
+                        containerSize: geo.size,
+                        onDismiss: { onboarding.dismiss() }
+                    )
+                    .zIndex(1000)
+                    .transition(.opacity.animation(.easeInOut(duration: 0.18)))
+                }
+            }
+            .coordinateSpace(name: CoachMarkSpace.coordinateSpace)
+            .onPreferenceChange(CoachMarkAnchorsKey.self) { coachAnchors = $0 }
+            .onChange(of: isLandscapeRegular) { _, _ in
+                // Avoid an orphaned spotlight pointing at a now-moved view
+                onboarding.cancelActiveWithoutPersisting()
             }
         }
         .onAppear { player.loadSampleVideo() }
+        .task {
+            // Fire immediately so this beats the sample-video duration onChange
+            // (which would otherwise queue drawToggle ahead of tray).
+            onboarding.request(.tray)
+        }
+        .onChange(of: player.duration) { _, dur in
+            guard dur > 0, !hasFiredDrawToggleHint else { return }
+            hasFiredDrawToggleHint = true
+            onboarding.request(.drawToggle)
+        }
+        .onChange(of: annotations.annotations.count) { oldCount, newCount in
+            if newCount > oldCount {
+                onboarding.request(.customize)
+            }
+        }
+        .onChange(of: player.isPlaying) { _, isPlaying in
+            if !isPlaying, !annotations.annotations.isEmpty {
+                onboarding.request(.export)
+            }
+        }
+        .sheet(isPresented: $showHelpSheet) {
+            HelpSheet(onboarding: onboarding)
+        }
         .onChange(of: player.currentTime) { _, time in
             if inputStartTime != nil { return }
             if appState.isLiveMode { return }
@@ -244,7 +290,8 @@ struct FilmRoomView: View {
                         onUserBeganDrawing: { beginInputSession(); isUserDrawing = true },
                         onUserLiftedTool: { isUserDrawing = false },
                         onUserEndedDrawing: { drawing in commitDrawing(drawing); isUserDrawing = false },
-                        onDrawingDidChange: { drawing in appState.activeDrawing = drawing }
+                        onDrawingDidChange: { drawing in appState.activeDrawing = drawing },
+                        onFirstPencilTouch: { onboarding.request(.pencilGestures) }
                     )
                     .opacity(appState.canvasOpacity)
 
@@ -524,6 +571,10 @@ struct FilmRoomView: View {
             } label: {
                 Label("Sample", systemImage: "film")
             }
+            Divider()
+            Button { showHelpSheet = true } label: {
+                Label("Help & Gestures", systemImage: "questionmark.circle")
+            }
         } label: {
             Image(systemName: "square.and.arrow.down")
                 .font(.system(size: 19, weight: .semibold))
@@ -536,6 +587,7 @@ struct FilmRoomView: View {
                 )
         }
         .menuStyle(.button)
+        .coachMarkAnchor("anchor.tray")
     }
 
     private func liveTile(wobblePhase: Double) -> some View {
@@ -572,6 +624,7 @@ struct FilmRoomView: View {
             )
             .presentationCompactAdaptation(.none)
         }
+        .coachMarkAnchor("anchor.drawToggle")
     }
 
     private func highlightTile(wobblePhase: Double) -> some View {
@@ -787,6 +840,7 @@ struct FilmRoomView: View {
                 )
         }
         .disabled(url == nil)
+        .coachMarkAnchor("anchor.export")
     }
 
     private func individualShapeTile(_ shape: ShapeTool, id: String, wobblePhase: Double) -> some View {
@@ -916,10 +970,15 @@ struct FilmRoomView: View {
             } label: {
                 Label("Sample", systemImage: "film")
             }
+            Divider()
+            Button { showHelpSheet = true } label: {
+                Label("Help & Gestures", systemImage: "questionmark.circle")
+            }
         } label: {
             chromeIcon("square.and.arrow.down")
         }
         .accessibilityLabel("Open video source")
+        .coachMarkAnchor("anchor.tray")
     }
 
     private var portraitShareButton: some View {
@@ -946,6 +1005,7 @@ struct FilmRoomView: View {
             chromeIcon("square.and.arrow.up", dimmed: url == nil)
         }
         .disabled(url == nil)
+        .coachMarkAnchor("anchor.export")
     }
 
     private func chromeIcon(_ systemName: String, dimmed: Bool = false) -> some View {
@@ -1022,6 +1082,7 @@ struct FilmRoomView: View {
                 )
                 .presentationCompactAdaptation(.none)
             }
+            .coachMarkAnchor("anchor.drawToggle")
 
             dockTile(
                 icon: "highlighter",
@@ -1078,6 +1139,11 @@ struct FilmRoomView: View {
         }
         .padding(10)
         .glassSurface(cornerRadius: 14)
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.55).onEnded { _ in
+                withAnimation { appState.isCustomizing = true }
+            }
+        )
     }
 
     private enum DockTint { case neutral, selected, live, danger }
@@ -1114,6 +1180,11 @@ struct FilmRoomView: View {
             )
         }
         .buttonStyle(.plain)
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.55).onEnded { _ in
+                withAnimation { appState.isCustomizing = true }
+            }
+        )
     }
 
     private func dockBackground(selected: Bool, tint: DockTint) -> Color {
@@ -1176,6 +1247,11 @@ struct FilmRoomView: View {
             )
         }
         .buttonStyle(.plain)
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.55).onEnded { _ in
+                withAnimation { appState.isCustomizing = true }
+            }
+        )
         .popover(isPresented: $showColorFlyout) {
             ToolFlyoutView(
                 currentColor: currentInkColor,

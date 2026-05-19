@@ -1,6 +1,26 @@
 import PencilKit
 import SwiftUI
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
+
+/// Reports the first Pencil-typed UITouch it sees, then stops firing. Set
+/// `cancelsTouchesInView = false` on the call site so PencilKit still gets
+/// the touch. Action fires when `state` transitions to `.recognized`.
+final class PencilDetectGestureRecognizer: UIGestureRecognizer {
+    private var hasFired = false
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        if !hasFired, touches.contains(where: { $0.type == .pencil }) {
+            hasFired = true
+            state = .recognized
+        } else {
+            state = .failed
+        }
+    }
+
+    override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+}
 
 enum DrawingTool: Equatable, Hashable {
     case pen(UIColor)
@@ -77,6 +97,11 @@ struct PencilCanvasView: UIViewRepresentable {
 
     var onDrawingDidChange: ((PKDrawing) -> Void)?
 
+    /// Fired once when an Apple Pencil touch is first observed. Used by the
+    /// onboarding system to surface Pencil-specific tips only on devices that
+    /// actually have a Pencil. Non-Pencil sessions never trigger this.
+    var onFirstPencilTouch: () -> Void = {}
+
     func makeUIView(context: Context) -> PKCanvasView {
         canvas.drawingPolicy = .anyInput
         canvas.backgroundColor = .clear
@@ -100,6 +125,15 @@ struct PencilCanvasView: UIViewRepresentable {
         let pencilInteraction = UIPencilInteraction()
         pencilInteraction.delegate = context.coordinator
         canvas.addInteraction(pencilInteraction)
+
+        // Passive pencil-touch detector — fails immediately, never claims
+        // the touch, but reports the first time a Pencil is used so the
+        // Pencil-specific coach mark only appears on Pencil-capable sessions.
+        let pencilDetect = PencilDetectGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePencilDetected))
+        pencilDetect.cancelsTouchesInView = false
+        pencilDetect.delaysTouchesBegan = false
+        pencilDetect.delaysTouchesEnded = false
+        canvas.addGestureRecognizer(pencilDetect)
 
         return canvas
     }
@@ -143,6 +177,10 @@ struct PencilCanvasView: UIViewRepresentable {
 
         @objc func handleTwoFingerTap() {
             parent.onTwoFingerTap()
+        }
+
+        @objc func handlePencilDetected() {
+            parent.onFirstPencilTouch()
         }
 
         // MARK: - UIPencilInteractionDelegate

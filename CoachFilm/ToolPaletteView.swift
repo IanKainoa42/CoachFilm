@@ -301,6 +301,7 @@ struct ShapesPopover: View {
                         .frame(minWidth: 200)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     if tool != visibleShapes.last {

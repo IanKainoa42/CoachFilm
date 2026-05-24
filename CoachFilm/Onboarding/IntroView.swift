@@ -1072,30 +1072,38 @@ private struct DemoAnnotations: View {
                 progress = 1
             } else {
                 progress = 0
-                withAnimation(.easeInOut(duration: 1.1)) { progress = 1 }
+                withAnimation(.easeInOut(duration: 1.7)) { progress = 1 }
             }
         }
     }
 
-    /// Opacity for end-of-stroke flourishes (arrowhead, angle label) — they
-    /// pop in only as the stroke finishes drawing.
-    private var headOpacity: Double {
-        Double(max(0, min(1, (progress - 0.8) / 0.2)))
+    /// Maps the master 0→1 progress into a local 0→1 window, so the strokes
+    /// draw one after another (deliberate) instead of all at once (which read
+    /// as random/janky). Windows: arc 0–0.42, ellipse 0.40–0.70, angle/ring 0.68–1.
+    private func phase(_ a: CGFloat, _ b: CGFloat) -> CGFloat {
+        max(0, min(1, (progress - a) / (b - a)))
+    }
+
+    /// Opacity for an end-of-stroke flourish (arrowhead, angle label): fades in
+    /// over the last 30% of its stroke's own progress.
+    private func tail(_ p: CGFloat) -> Double {
+        Double(max(0, min(1, (p - 0.7) / 0.3)))
     }
 
     private func routeArc(in s: CGSize, color: Color) -> some View {
         let start = CGPoint(x: s.width * 0.10, y: s.height * 0.80)
         let end = CGPoint(x: s.width * 0.60, y: s.height * 0.34)
         let control = CGPoint(x: s.width * 0.30, y: s.height * 0.30)
+        let p = phase(0, 0.42)
         return ZStack {
-            Path { p in
-                p.move(to: start)
-                p.addQuadCurve(to: end, control: control)
+            Path { pt in
+                pt.move(to: start)
+                pt.addQuadCurve(to: end, control: control)
             }
-            .trim(from: 0, to: progress)
+            .trim(from: 0, to: p)
             .stroke(color.opacity(0.9), style: StrokeStyle(lineWidth: 3, lineCap: .round))
             arrowhead(at: end, from: control, color: color)
-                .opacity(headOpacity)
+                .opacity(tail(p))
         }
     }
 
@@ -1113,7 +1121,7 @@ private struct DemoAnnotations: View {
 
     private func coralEllipse(in s: CGSize, opacity: Double) -> some View {
         Ellipse()
-            .trim(from: 0, to: progress)
+            .trim(from: 0, to: phase(0.40, 0.70))
             .stroke(Theme.Palette.accent2.opacity(opacity), lineWidth: 3)
             .frame(width: 110, height: 70)
             .position(x: s.width * 0.40, y: s.height * 0.70)
@@ -1130,24 +1138,25 @@ private struct DemoAnnotations: View {
         let vertex = CGPoint(x: s.width * 0.66, y: s.height * 0.60)
         let a = CGPoint(x: s.width * 0.52, y: s.height * 0.50)
         let b = CGPoint(x: s.width * 0.72, y: s.height * 0.40)
+        let p = phase(0.68, 1.0)
         return ZStack {
-            Path { p in
-                p.move(to: a); p.addLine(to: vertex); p.addLine(to: b)
+            Path { pt in
+                pt.move(to: a); pt.addLine(to: vertex); pt.addLine(to: b)
             }
-            .trim(from: 0, to: progress)
+            .trim(from: 0, to: p)
             .stroke(Theme.Palette.accent.opacity(0.9),
                     style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [6, 4]))
             Text("34°")
                 .font(.system(size: 22, weight: .bold, design: .monospaced))
                 .foregroundStyle(Theme.Palette.accent)
                 .position(x: vertex.x + 18, y: vertex.y + 18)
-                .opacity(headOpacity)
+                .opacity(tail(p))
         }
     }
 
     private func timeAnchorRing(in s: CGSize) -> some View {
         Circle()
-            .trim(from: 0, to: progress)
+            .trim(from: 0, to: phase(0.68, 1.0))
             .stroke(Theme.Palette.accent.opacity(0.7),
                     style: StrokeStyle(lineWidth: 2, dash: [4, 4]))
             .frame(width: 72, height: 72)

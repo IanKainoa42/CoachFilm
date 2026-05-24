@@ -92,21 +92,7 @@ private extension View {
 struct IntroView: View {
     let onComplete: () -> Void
 
-    @State private var screen: IntroScreen
-
-    init(onComplete: @escaping () -> Void) {
-        self.onComplete = onComplete
-        var initial: IntroScreen = .welcome
-        #if DEBUG
-        if let idx = CommandLine.arguments.firstIndex(of: "-IntroScreen"),
-           idx + 1 < CommandLine.arguments.count,
-           let n = Int(CommandLine.arguments[idx + 1]),
-           let s = IntroScreen(rawValue: n) {
-            initial = s
-        }
-        #endif
-        _screen = State(initialValue: initial)
-    }
+    @State private var screen: IntroScreen = .welcome
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency

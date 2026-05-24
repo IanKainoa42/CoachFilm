@@ -8,7 +8,7 @@
 - Bundle ID: `com.ianrichardson.coachfilm`
 - Scheme/target: `Vid-e-Note`
 - Stack: SwiftUI + AVKit/AVPlayer + PencilKit, targeting iOS 17.0+ with iPhone/iPad families enabled.
-- Primary use case: iPad-first sports film annotation/telestrator app for reviewing video and drawing time-bound notes over playback.
+- Primary use case: iPad-first, **general-purpose** video annotation/telestrator app for reviewing any video and drawing time-bound notes over playback. NOT coaching/sports-specific — user-facing copy must stay domain-neutral (no "coach", "athletes", "plays", "practice"). `CoachFilm` is only the repo/bundle codename; the product name shown to users is **Vid-E-Note**.
 
 ## XcodeGen is required
 

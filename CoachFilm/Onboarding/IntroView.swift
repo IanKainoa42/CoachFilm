@@ -34,7 +34,7 @@ enum IntroScreen: Int, CaseIterable, Identifiable {
         switch self {
         case .welcome:  return String(localized: "Get started")
         case .annotate, .timeLock: return String(localized: "Next")
-        case .liveMode: return String(localized: "Start coaching")
+        case .liveMode: return String(localized: "Start annotating")
         }
     }
 
@@ -42,13 +42,13 @@ enum IntroScreen: Int, CaseIterable, Identifiable {
     var body: String {
         switch self {
         case .welcome:
-            return String(localized: "CoachFilm turns any clip into a coaching tool. Pause the play, draw on the frame, and walk your athletes through it — Apple Pencil first.")
+            return String(localized: "Vid-E-Note turns any clip into a visual note. Pause the video, draw on the frame, and make your point — Apple Pencil first.")
         case .annotate:
             return String(localized: "Pen, highlighter, lines, ellipses, angle measurements. Eight inks and your favourite tools always one tap away on the left edge.")
         case .timeLock:
             return String(localized: "Every annotation lives on the timeline as a ribbon. Drag its edges to set when it appears and disappears. Scrub past, scrub back — it returns on cue.")
         case .liveMode:
-            return String(localized: "Tap the flame and your marks fade after three seconds. Built for talking through plays as they happen — no scrubbing back to wipe the board.")
+            return String(localized: "Tap the flame and your marks fade after three seconds. Built for talking through a moment live — no scrubbing back to wipe the board.")
         }
     }
 
@@ -88,7 +88,7 @@ private extension View {
 
 /// First-launch onboarding overlay. Renders a dimmed, non-interactive replica of
 /// the FilmRoom chrome (landscape only) behind a floating glass marketing card.
-/// `onComplete` is invoked by both "Skip" and the final "Start coaching" CTA.
+/// `onComplete` is invoked by both "Skip" and the final "Start annotating" CTA.
 struct IntroView: View {
     let onComplete: () -> Void
 
@@ -179,7 +179,7 @@ struct IntroView: View {
                     .font(.system(size: 9, weight: .black))
                     .foregroundStyle(.black)
             }
-            Text("COACHFILM")
+            Text("VID-E-NOTE")
                 .font(.system(size: 12, weight: .semibold, design: .monospaced))
                 .tracking(1.3)
                 .foregroundStyle(Theme.Palette.txt)
@@ -345,7 +345,7 @@ private struct IntroCard: View {
         switch screen {
         case .welcome:
             return Text(verbatim: "Show, don't tell. ")
-                + Text(verbatim: "Coach over film.").italic()
+                + Text(verbatim: "Make your point.").italic()
         case .annotate:
             return Text(verbatim: "Draw on any frame.")
         case .timeLock:

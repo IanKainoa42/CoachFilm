@@ -17,7 +17,7 @@ struct PencilSettingsSheet: View {
                 } header: {
                     Text("Apple Pencil — Double Tap")
                 } footer: {
-                    Text("Apple Pencil 2nd generation or later. Overrides the system Pencil setting while CoachFilm is in the foreground.")
+                    Text("Apple Pencil 2nd generation or later. Overrides the system Pencil setting while Vid-E-Note is in the foreground.")
                 }
 
                 Section {

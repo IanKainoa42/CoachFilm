@@ -142,7 +142,7 @@ final class AnnotatedVideoExporter {
         videoComposition.instructions = [instruction]
 
         let outputURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("CoachFilm-Annotated-\(UUID().uuidString.prefix(8)).mp4")
+            .appendingPathComponent("Vid-E-Note-Annotated-\(UUID().uuidString.prefix(8)).mp4")
         try? FileManager.default.removeItem(at: outputURL)
 
         guard let session = AVAssetExportSession(

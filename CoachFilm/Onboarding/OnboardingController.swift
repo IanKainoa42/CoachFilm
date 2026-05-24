@@ -55,6 +55,17 @@ final class OnboardingController: ObservableObject {
         queue.removeAll()
     }
 
+    /// Mark every coach mark as seen and clear any pending/active marks.
+    /// Called when the first-launch `IntroView` completes or is skipped — the
+    /// intro covers the same ground, so the per-control coach marks should not
+    /// fire on top of it afterward.
+    func markAllSeen() {
+        seenIDs.formUnion(CoachMark.allCases.map(\.id))
+        queue.removeAll()
+        activeMark = nil
+        persist()
+    }
+
     /// Wipe all seen flags so every mark can re-fire.
     func resetAll() {
         seenIDs.removeAll()

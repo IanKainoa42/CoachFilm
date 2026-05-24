@@ -108,11 +108,9 @@ struct IntroView: View {
             ZStack {
                 Theme.Palette.screenBG.ignoresSafeArea()
 
-                if isLandscape {
-                    IntroChrome(screen: screen, reduceMotion: reduceMotion)
-                        .allowsHitTesting(false)
-                        .transition(.opacity)
-                }
+                IntroChrome(screen: screen, isLandscape: isLandscape, reduceMotion: reduceMotion)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
 
                 dimOverlay
                     .ignoresSafeArea()
@@ -194,15 +192,23 @@ struct IntroView: View {
     // MARK: Card
 
     private func cardLayer(isLandscape: Bool, size: CGSize) -> some View {
-        let alignment: Alignment = {
-            guard isLandscape else { return .center }
+        // Landscape: per-screen left/right/center alignment with a 96pt edge inset.
+        // Portrait: pin the card near the bottom so the video frame + demo drawings
+        // stay visible above it (avoids covering them with a centered card).
+        let alignment: Alignment
+        var padEdge: Edge.Set = []
+        var padAmount: CGFloat = 0
+        if isLandscape {
             switch screen.cardAlignment {
-            case .leading:  return .leading
-            case .trailing: return .trailing
-            default:        return .center
+            case .leading:  alignment = .leading;  padEdge = .leading;  padAmount = 96
+            case .trailing: alignment = .trailing; padEdge = .trailing; padAmount = 96
+            default:        alignment = .center
             }
-        }()
-        let edgePad: CGFloat = (isLandscape && screen.cardAlignment != .center) ? 96 : 0
+        } else {
+            alignment = .bottom
+            padEdge = .bottom
+            padAmount = 28
+        }
 
         // NOTE: position via .frame(alignment:) — do NOT wrap in a ZStack with a
         // full-screen `Color.clear`, which is hit-testable and would swallow taps
@@ -214,7 +220,7 @@ struct IntroView: View {
             onPrimary: advance
         )
         .introAnchor(.card)
-        .padding(screen.cardAlignment == .leading ? .leading : .trailing, edgePad)
+        .padding(padEdge, padAmount)
         .id(screen)
         .transition(.opacity)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
@@ -555,15 +561,33 @@ private struct CalloutView: View {
     }
 }
 
-// MARK: - Static chrome replica (landscape)
+// MARK: - Static chrome replica
 
+/// Orientation router. Renders the full edge-rail chrome in landscape and a
+/// portrait FilmRoom replica in portrait — never blank, so rotating mid-intro
+/// swaps between two complete layouts instead of dropping to a card on black.
 private struct IntroChrome: View {
+    let screen: IntroScreen
+    let isLandscape: Bool
+    let reduceMotion: Bool
+
+    var body: some View {
+        if isLandscape {
+            LandscapeIntroChrome(screen: screen, reduceMotion: reduceMotion)
+        } else {
+            PortraitIntroChrome(screen: screen, reduceMotion: reduceMotion)
+        }
+    }
+}
+
+private struct LandscapeIntroChrome: View {
     let screen: IntroScreen
     let reduceMotion: Bool
 
     var body: some View {
         ZStack(alignment: .top) {
-            DemoAnnotations(screen: screen)
+            DemoAnnotations(screen: screen, reduceMotion: reduceMotion)
+                .id(screen)
                 .padding(.horizontal, Theme.Metrics.railWidth + 24)
                 .padding(.vertical, 32)
 
@@ -642,6 +666,226 @@ private struct IntroChrome: View {
     }
 
     private var railGap: some View { Color.clear.frame(height: 8) }
+}
+
+// MARK: - Portrait chrome replica
+
+/// Static replica of FilmRoomView.portraitLayout (top bar, video frame with
+/// demo drawings, tool dock, scrub strip, transport). Shown behind the intro
+/// card in portrait so rotating mid-intro never blanks the app.
+private struct PortraitIntroChrome: View {
+    let screen: IntroScreen
+    let reduceMotion: Bool
+
+    private enum DockTint { case neutral, selected, live, danger }
+
+    private var state: (marks: Int, time: Double, duration: Double) {
+        switch screen {
+        case .welcome:  return (0, 0, 10)
+        case .annotate: return (3, 24, 258)
+        case .timeLock: return (4, 62, 258)
+        case .liveMode: return (0, 24, 258)
+        }
+    }
+    private var penSelected: Bool { screen == .annotate || screen == .liveMode }
+    private var shapesSelected: Bool { screen == .timeLock }
+    private var liveOn: Bool { screen == .liveMode }
+    private var playhead: CGFloat {
+        switch screen {
+        case .welcome:             return 0
+        case .annotate, .liveMode: return 0.09
+        case .timeLock:            return 0.28
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            topBar
+            videoFrame
+            toolDock
+            scrubStrip
+            transport
+        }
+        .padding(.horizontal, Theme.Metrics.standardPad)
+        .padding(.top, 8)
+        .padding(.bottom, 12)
+    }
+
+    private var topBar: some View {
+        HStack(spacing: 12) {
+            chromeIcon("square.and.arrow.down")
+            Spacer()
+            StatusPill(markCount: state.marks, currentTime: state.time, duration: state.duration)
+            Spacer()
+            // Right slot left clear so the Skip pill overlay doesn't collide.
+            Color.clear.frame(width: 44, height: 44)
+        }
+        .frame(height: 56)
+    }
+
+    private var videoFrame: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: Theme.Metrics.videoRadius)
+                .fill(Color.black.opacity(0.6))
+            DemoAnnotations(screen: screen, reduceMotion: reduceMotion)
+                .id(screen)
+                .padding(8)
+        }
+        .aspectRatio(16.0 / 9.0, contentMode: .fit)
+        .frame(maxWidth: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Metrics.videoRadius))
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.Metrics.videoRadius)
+                .stroke(Theme.Palette.railBorder, lineWidth: 1)
+        )
+    }
+
+    private var toolDock: some View {
+        let cols = Array(repeating: GridItem(.flexible(), spacing: Theme.Metrics.tightGap), count: 9)
+        return LazyVGrid(columns: cols, spacing: Theme.Metrics.tightGap) {
+            dockTile("pencil.tip", "Pen", selected: penSelected)
+            dockTile("highlighter", "Highlight")
+            dockColorTile
+            dockTile("eraser", "Eraser")
+            dockTile(shapesSelected ? "circle" : "square.on.circle", "Shapes", selected: shapesSelected)
+            dockTile("flame.fill", "Live", selected: liveOn, tint: .live)
+            dockTile("arrow.uturn.backward", "Undo")
+            dockTile("arrow.uturn.forward", "Redo")
+            dockTile("trash", "Clear", tint: .danger)
+        }
+        .padding(10)
+        .glassSurface(cornerRadius: 14)
+    }
+
+    private var scrubStrip: some View {
+        VStack(spacing: 6) {
+            IntroRibbonStrip(screen: screen).frame(height: 28)
+            GeometryReader { geo in
+                let w = geo.size.width
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.12)).frame(height: 4)
+                    Capsule().fill(Theme.Palette.accent).frame(width: w * playhead, height: 4)
+                    Circle().fill(.white).frame(width: 12, height: 12).offset(x: max(0, w * playhead - 6))
+                }
+                .frame(maxHeight: .infinity)
+            }
+            .frame(height: 18)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(height: 76)
+        .glassSurface(cornerRadius: 14)
+    }
+
+    private var transport: some View {
+        HStack(spacing: Theme.Metrics.transportGap) {
+            squareChip("speaker.wave.2.fill", 16)
+            Spacer()
+            HStack(spacing: Theme.Metrics.transportGap) {
+                squareChip("backward.frame.fill", 18)
+                playButton
+                squareChip("forward.frame.fill", 18)
+            }
+            Spacer()
+            Text("1.0×")
+                .font(.system(size: 14, weight: .semibold, design: .monospaced))
+                .foregroundStyle(Theme.Palette.txt)
+                .frame(width: 56, height: 44)
+                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: Theme.Metrics.tileRadius))
+                .overlay(RoundedRectangle(cornerRadius: Theme.Metrics.tileRadius).stroke(Theme.Palette.railBorder, lineWidth: 1))
+        }
+    }
+
+    private var playButton: some View {
+        Image(systemName: "play.fill")
+            .font(.system(size: 26, weight: .bold))
+            .foregroundStyle(.black)
+            .frame(width: 64, height: 64)
+            .background(Theme.Palette.accent, in: RoundedRectangle(cornerRadius: 16))
+            .shadow(color: Theme.Palette.accent.opacity(0.35), radius: 9, y: 6)
+    }
+
+    private var dockColorTile: some View {
+        VStack(spacing: 4) {
+            Circle().fill(Theme.Palette.accent).frame(width: 20, height: 20)
+                .overlay(Circle().stroke(Color.white.opacity(0.5), lineWidth: 1.5))
+            Text("Color")
+                .font(.system(size: 10, weight: .medium, design: .monospaced)).tracking(0.5)
+                .foregroundStyle(Theme.Palette.txt.opacity(0.85))
+        }
+        .frame(maxWidth: .infinity)
+        .aspectRatio(1.0 / 1.05, contentMode: .fit)
+        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.10), lineWidth: 1))
+    }
+
+    private func dockTile(_ icon: String, _ label: String, selected: Bool = false, tint: DockTint = .neutral) -> some View {
+        VStack(spacing: 4) {
+            Image(systemName: icon)
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(fg(selected, tint))
+            Text(label)
+                .font(.system(size: 10, weight: .medium, design: .monospaced)).tracking(0.5)
+                .foregroundStyle(fg(selected, tint).opacity(0.85))
+                .lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity)
+        .aspectRatio(1.0 / 1.05, contentMode: .fit)
+        .background(bg(selected, tint), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(border(selected, tint), lineWidth: 1))
+    }
+
+    private func bg(_ sel: Bool, _ tint: DockTint) -> Color {
+        if sel {
+            switch tint {
+            case .danger, .live: return Theme.Palette.accent2.opacity(0.22)
+            default:             return Theme.Palette.accent.opacity(0.22)
+            }
+        }
+        return Color.white.opacity(0.06)
+    }
+    private func border(_ sel: Bool, _ tint: DockTint) -> Color {
+        if sel {
+            switch tint {
+            case .danger, .live: return Theme.Palette.accent2.opacity(0.85)
+            default:             return Theme.Palette.accent.opacity(0.85)
+            }
+        }
+        switch tint {
+        case .danger: return Theme.Palette.accent2.opacity(0.55)
+        default:      return Color.white.opacity(0.10)
+        }
+    }
+    private func fg(_ sel: Bool, _ tint: DockTint) -> Color {
+        if sel {
+            switch tint {
+            case .danger, .live: return Theme.Palette.accent2
+            default:             return Theme.Palette.accent
+            }
+        }
+        switch tint {
+        case .danger: return Theme.Palette.accent2
+        default:      return Theme.Palette.txt
+        }
+    }
+
+    private func chromeIcon(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.system(size: 18, weight: .semibold))
+            .foregroundStyle(Theme.Palette.txt)
+            .frame(width: 44, height: 44)
+            .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: Theme.Metrics.tileRadius))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Metrics.tileRadius).stroke(Theme.Palette.railBorder, lineWidth: 1))
+    }
+
+    private func squareChip(_ name: String, _ size: CGFloat) -> some View {
+        Image(systemName: name)
+            .font(.system(size: size, weight: .semibold))
+            .foregroundStyle(Theme.Palette.txt)
+            .frame(width: 44, height: 44)
+            .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: Theme.Metrics.tileRadius))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Metrics.tileRadius).stroke(Theme.Palette.railBorder, lineWidth: 1))
+    }
 }
 
 // MARK: - Static transport replica
@@ -797,6 +1041,10 @@ private struct IntroRibbonStrip: View {
 /// (fragile area) — these are static marketing visuals only.
 private struct DemoAnnotations: View {
     let screen: IntroScreen
+    var reduceMotion: Bool = false
+
+    /// Drives the draw-on (`.trim`) animation for screens 2 & 3.
+    @State private var progress: CGFloat = 0
 
     var body: some View {
         GeometryReader { geo in
@@ -815,10 +1063,24 @@ private struct DemoAnnotations: View {
                     timeAnchorRing(in: s)
                 case .liveMode:
                     fadingStroke(in: s)
-                    coralEllipse(in: s, opacity: 0.12)
+                    coralEllipseStatic(in: s, opacity: 0.12)
                 }
             }
         }
+        .onAppear {
+            if reduceMotion {
+                progress = 1
+            } else {
+                progress = 0
+                withAnimation(.easeInOut(duration: 1.1)) { progress = 1 }
+            }
+        }
+    }
+
+    /// Opacity for end-of-stroke flourishes (arrowhead, angle label) — they
+    /// pop in only as the stroke finishes drawing.
+    private var headOpacity: Double {
+        Double(max(0, min(1, (progress - 0.8) / 0.2)))
     }
 
     private func routeArc(in s: CGSize, color: Color) -> some View {
@@ -830,8 +1092,10 @@ private struct DemoAnnotations: View {
                 p.move(to: start)
                 p.addQuadCurve(to: end, control: control)
             }
+            .trim(from: 0, to: progress)
             .stroke(color.opacity(0.9), style: StrokeStyle(lineWidth: 3, lineCap: .round))
             arrowhead(at: end, from: control, color: color)
+                .opacity(headOpacity)
         }
     }
 
@@ -849,6 +1113,14 @@ private struct DemoAnnotations: View {
 
     private func coralEllipse(in s: CGSize, opacity: Double) -> some View {
         Ellipse()
+            .trim(from: 0, to: progress)
+            .stroke(Theme.Palette.accent2.opacity(opacity), lineWidth: 3)
+            .frame(width: 110, height: 70)
+            .position(x: s.width * 0.40, y: s.height * 0.70)
+    }
+
+    private func coralEllipseStatic(in s: CGSize, opacity: Double) -> some View {
+        Ellipse()
             .stroke(Theme.Palette.accent2.opacity(opacity), lineWidth: 3)
             .frame(width: 110, height: 70)
             .position(x: s.width * 0.40, y: s.height * 0.70)
@@ -862,17 +1134,20 @@ private struct DemoAnnotations: View {
             Path { p in
                 p.move(to: a); p.addLine(to: vertex); p.addLine(to: b)
             }
+            .trim(from: 0, to: progress)
             .stroke(Theme.Palette.accent.opacity(0.9),
                     style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [6, 4]))
             Text("34°")
                 .font(.system(size: 22, weight: .bold, design: .monospaced))
                 .foregroundStyle(Theme.Palette.accent)
                 .position(x: vertex.x + 18, y: vertex.y + 18)
+                .opacity(headOpacity)
         }
     }
 
     private func timeAnchorRing(in s: CGSize) -> some View {
         Circle()
+            .trim(from: 0, to: progress)
             .stroke(Theme.Palette.accent.opacity(0.7),
                     style: StrokeStyle(lineWidth: 2, dash: [4, 4]))
             .frame(width: 72, height: 72)

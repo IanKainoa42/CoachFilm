@@ -272,7 +272,7 @@ struct FilmRoomView: View {
         GeometryReader { canvasGeo in
             ZoomableContainer(
                 onTwoFingerSwipeUp: { clearEverything() },
-                disablePinchZoom: isPhone && activeShapeTool != nil,
+                requiresTwoFingerPan: activeShapeTool != nil,
                 proxy: zoomProxy
             ) {
                 ZStack {

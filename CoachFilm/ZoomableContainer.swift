@@ -15,22 +15,26 @@ class ZoomProxy: ObservableObject {
     }
 }
 
+private enum ZoomConfiguration {
+    static let maximumAllowedZoomScale: CGFloat = 5.0
+}
+
 /// A container that enables pinch-to-zoom and panning for its content
 /// using a underlying UIScrollView for smooth, native-feeling interaction.
 struct ZoomableContainer<Content: View>: UIViewRepresentable {
     let content: Content
     var onTwoFingerSwipeUp: () -> Void = {}
-    var disablePinchZoom: Bool = false
+    var requiresTwoFingerPan: Bool = false
     var proxy: ZoomProxy?
 
     init(
         onTwoFingerSwipeUp: @escaping () -> Void = {},
-        disablePinchZoom: Bool = false,
+        requiresTwoFingerPan: Bool = false,
         proxy: ZoomProxy? = nil,
         @ViewBuilder content: () -> Content
     ) {
         self.onTwoFingerSwipeUp = onTwoFingerSwipeUp
-        self.disablePinchZoom = disablePinchZoom
+        self.requiresTwoFingerPan = requiresTwoFingerPan
         self.proxy = proxy
         self.content = content()
     }
@@ -38,8 +42,7 @@ struct ZoomableContainer<Content: View>: UIViewRepresentable {
     func makeUIView(context: Context) -> UIScrollView {
         let scrollView = UIScrollView()
         scrollView.delegate = context.coordinator
-        scrollView.maximumZoomScale = disablePinchZoom ? 1.0 : 5.0
-        scrollView.minimumZoomScale = 1.0
+        Self.configureZoomBehavior(scrollView, requiresTwoFingerPan: requiresTwoFingerPan)
         scrollView.showsHorizontalScrollIndicator = false
         scrollView.showsVerticalScrollIndicator = false
         scrollView.bouncesZoom = true
@@ -74,11 +77,17 @@ struct ZoomableContainer<Content: View>: UIViewRepresentable {
         context.coordinator.hostingController.rootView = content
         context.coordinator.onTwoFingerSwipeUp = onTwoFingerSwipeUp
         proxy?.scrollView = uiView
-        uiView.maximumZoomScale = disablePinchZoom ? 1.0 : 5.0
+        Self.configureZoomBehavior(uiView, requiresTwoFingerPan: requiresTwoFingerPan)
     }
 
     func makeCoordinator() -> Coordinator {
         Coordinator(hostingController: UIHostingController(rootView: content), onTwoFingerSwipeUp: onTwoFingerSwipeUp)
+    }
+
+    static func configureZoomBehavior(_ scrollView: UIScrollView, requiresTwoFingerPan: Bool) {
+        scrollView.minimumZoomScale = 1.0
+        scrollView.maximumZoomScale = ZoomConfiguration.maximumAllowedZoomScale
+        scrollView.panGestureRecognizer.minimumNumberOfTouches = requiresTwoFingerPan ? 2 : 1
     }
 
     class Coordinator: NSObject, UIScrollViewDelegate {

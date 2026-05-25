@@ -104,11 +104,26 @@ struct FilmRoomView: View {
         ("speed",            "timer",                "Speed"),
     ]
 
-    private var visibleLeftTools: [String] {
+    private var orderedVisibleLeftTools: [String] {
         prefs.leftRailOrder.filter { !prefs.hiddenTools.contains($0) }
     }
-    private var visibleRightTools: [String] {
+    private var orderedVisibleRightTools: [String] {
         prefs.rightRailOrder.filter { !prefs.hiddenTools.contains($0) }
+    }
+    private var visibleLeftTools: [String] {
+        RailLayoutPolicy.cappedTools(orderedVisibleLeftTools, limit: leftRailToolLimit)
+    }
+    private var visibleRightTools: [String] {
+        RailLayoutPolicy.cappedTools(orderedVisibleRightTools, limit: rightRailToolLimit)
+    }
+    private var overflowLeftTools: [String] {
+        RailLayoutPolicy.overflowTools(orderedVisibleLeftTools, limit: leftRailToolLimit)
+    }
+    private var overflowRightTools: [String] {
+        RailLayoutPolicy.overflowTools(orderedVisibleRightTools, limit: rightRailToolLimit)
+    }
+    private var overflowToolIDs: Set<String> {
+        Set(overflowLeftTools + overflowRightTools)
     }
     private var pencilKitDrawingEnabled: Bool {
         appState.isDrawingEnabled && !appState.selectedTool.isShape
@@ -116,6 +131,23 @@ struct FilmRoomView: View {
 
     private var activeShapeTool: ShapeTool? {
         appState.isDrawingEnabled ? appState.selectedTool.shapeTool : nil
+    }
+
+    private var usesPhoneLandscapeRailLimits: Bool {
+        isPhone && filmRoomSize.width > filmRoomSize.height
+    }
+
+    private var leftRailToolLimit: Int? {
+        guard usesPhoneLandscapeRailLimits else { return nil }
+        return RailLayoutPolicy.toolSlotLimit(containerHeight: filmRoomSize.height, reservesBottomItem: false)
+    }
+
+    private var rightRailToolLimit: Int? {
+        guard usesPhoneLandscapeRailLimits else { return nil }
+        return RailLayoutPolicy.toolSlotLimit(
+            containerHeight: filmRoomSize.height,
+            reservesBottomItem: !prefs.hiddenTools.contains("speed")
+        )
     }
 
     var body: some View {
@@ -338,6 +370,8 @@ struct FilmRoomView: View {
                     CustomizeDrawerView(
                         prefs: prefs,
                         allHideableTools: Self.hideableTools,
+                        overflowToolIDs: overflowToolIDs,
+                        onTapOverflowTool: { promoteOverflowTool($0) },
                         onDragHiddenTool: { id, pt in startDragFromDrawer(id: id, at: pt) }
                     )
                     .transition(.move(edge: .trailing))
@@ -922,6 +956,7 @@ struct FilmRoomView: View {
                     .padding(.bottom, 12)
             }
             .padding(.top, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
     }
 
@@ -1393,7 +1428,6 @@ struct FilmRoomView: View {
     /// Determine which rail and which insertion slot the finger is over.
     private func computeTarget(pt: CGPoint) -> (DragRail, Int) {
         let w = filmRoomSize.width
-        let railW = prefs.railSize.width + 24  // tile width + edge padding
 
         // In lefty mode the rails are swapped
         let fingerIsLeftSide = pt.x < w / 2
@@ -1510,6 +1544,29 @@ struct FilmRoomView: View {
 
         prefs.leftRailOrder  = leftOrder
         prefs.rightRailOrder = rightOrder
+    }
+
+    private func promoteOverflowTool(_ id: String) {
+        if prefs.hiddenTools.contains(id) {
+            prefs.hiddenTools.remove(id)
+            return
+        }
+
+        if prefs.leftRailOrder.contains(id) {
+            prefs.leftRailOrder = RailLayoutPolicy.moveIntoLastVisibleSlot(
+                id,
+                in: prefs.leftRailOrder,
+                hiddenTools: prefs.hiddenTools,
+                limit: leftRailToolLimit
+            )
+        } else if prefs.rightRailOrder.contains(id) {
+            prefs.rightRailOrder = RailLayoutPolicy.moveIntoLastVisibleSlot(
+                id,
+                in: prefs.rightRailOrder,
+                hiddenTools: prefs.hiddenTools,
+                limit: rightRailToolLimit
+            )
+        }
     }
 
     // MARK: - Annotation flow

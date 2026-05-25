@@ -3,6 +3,8 @@ import SwiftUI
 struct CustomizeDrawerView: View {
     @ObservedObject var prefs: CustomizePreferences
     let allHideableTools: [(id: String, icon: String, label: String)]
+    var overflowToolIDs: Set<String> = []
+    var onTapOverflowTool: ((String) -> Void)? = nil
     var onDragHiddenTool: ((String, CGPoint) -> Void)? = nil
 
     var body: some View {
@@ -33,29 +35,49 @@ struct CustomizeDrawerView: View {
         VStack(alignment: .leading, spacing: 8) {
             sectionLabel("HIDDEN TOOLS · TAP TO RESTORE")
 
-            if prefs.hiddenTools.isEmpty {
+            let hiddenList = allHideableTools.filter { prefs.hiddenTools.contains($0.id) }
+            let overflowList = allHideableTools.filter {
+                overflowToolIDs.contains($0.id) && !prefs.hiddenTools.contains($0.id)
+            }
+
+            if hiddenList.isEmpty && overflowList.isEmpty {
                 Text("All tools visible")
                     .font(.system(.caption, design: .monospaced))
                     .foregroundStyle(Theme.Palette.txtDim)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.vertical, 8)
             } else {
-                let hiddenList = allHideableTools.filter { prefs.hiddenTools.contains($0.id) }
-                LazyVGrid(
-                    columns: [GridItem(.flexible()), GridItem(.flexible())],
-                    spacing: 8
-                ) {
-                    ForEach(hiddenList, id: \.id) { tool in
-                        hiddenToolTile(tool: tool)
-                    }
+                if !hiddenList.isEmpty {
+                    toolGrid(hiddenList, isOverflow: false)
+                }
+
+                if !overflowList.isEmpty {
+                    sectionLabel("OFF-SCREEN ON THIS IPHONE · TAP TO SWAP IN")
+                        .padding(.top, hiddenList.isEmpty ? 0 : 6)
+                    toolGrid(overflowList, isOverflow: true)
                 }
             }
         }
     }
 
-    private func hiddenToolTile(tool: (id: String, icon: String, label: String)) -> some View {
+    private func toolGrid(_ tools: [(id: String, icon: String, label: String)], isOverflow: Bool) -> some View {
+        LazyVGrid(
+            columns: [GridItem(.flexible()), GridItem(.flexible())],
+            spacing: 8
+        ) {
+            ForEach(tools, id: \.id) { tool in
+                hiddenToolTile(tool: tool, isOverflow: isOverflow)
+            }
+        }
+    }
+
+    private func hiddenToolTile(tool: (id: String, icon: String, label: String), isOverflow: Bool) -> some View {
         Button {
-            prefs.hiddenTools.remove(tool.id)
+            if isOverflow {
+                onTapOverflowTool?(tool.id)
+            } else {
+                prefs.hiddenTools.remove(tool.id)
+            }
         } label: {
             VStack(spacing: 4) {
                 Image(systemName: tool.icon)

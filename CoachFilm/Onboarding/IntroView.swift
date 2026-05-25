@@ -709,6 +709,7 @@ private struct PortraitIntroChrome: View {
         .padding(.horizontal, Theme.Metrics.standardPad)
         .padding(.top, 8)
         .padding(.bottom, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private var topBar: some View {

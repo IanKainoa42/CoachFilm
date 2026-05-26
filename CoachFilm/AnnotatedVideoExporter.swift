@@ -7,6 +7,7 @@ enum AnnotatedExportError: Error {
     case noVideoTrack
     case exportFailed(Error?)
     case exportCancelled
+    case resourceLimitExceeded(String)
     case unsupportedAsset
 
     var localizedDescription: String {
@@ -14,8 +15,66 @@ enum AnnotatedExportError: Error {
         case .noVideoTrack:      return "Video has no video track."
         case .exportFailed(let e): return "Export failed: \(e?.localizedDescription ?? "unknown")"
         case .exportCancelled:    return "Export cancelled."
+        case .resourceLimitExceeded(let reason): return reason
         case .unsupportedAsset:   return "This video format isn't supported for annotated export."
         }
+    }
+}
+
+struct AnnotatedExportLimits {
+    static let production = AnnotatedExportLimits()
+
+    var maxRenderPixels: CGFloat = 3840 * 2160
+    var maxDurationSeconds: Double = 30 * 60
+    var maxAnnotationCount: Int = 500
+    var maxFrameRate: Int32 = 60
+}
+
+enum AnnotatedExportBudget {
+    static func validate(
+        renderSize: CGSize,
+        durationSeconds: Double,
+        annotationCount: Int,
+        limits: AnnotatedExportLimits
+    ) throws {
+        guard renderSize.width.isFinite, renderSize.height.isFinite,
+              renderSize.width > 0, renderSize.height > 0 else {
+            throw AnnotatedExportError.unsupportedAsset
+        }
+
+        let pixels = renderSize.width * renderSize.height
+        if pixels > limits.maxRenderPixels {
+            throw AnnotatedExportError.resourceLimitExceeded(
+                "This video is too large to export with annotations. Export supports up to 4K video."
+            )
+        }
+
+        guard durationSeconds.isFinite, durationSeconds > 0 else {
+            throw AnnotatedExportError.unsupportedAsset
+        }
+
+        if durationSeconds > limits.maxDurationSeconds {
+            throw AnnotatedExportError.resourceLimitExceeded(
+                "This clip is too long to export with annotations. Export supports clips up to 30 minutes."
+            )
+        }
+
+        if annotationCount > limits.maxAnnotationCount {
+            throw AnnotatedExportError.resourceLimitExceeded(
+                "This clip has too many annotations to export at once."
+            )
+        }
+    }
+
+    static func outputFrameRate(
+        from nominalFrameRate: Float,
+        limits: AnnotatedExportLimits
+    ) -> Int32 {
+        let raw = nominalFrameRate.isFinite && nominalFrameRate > 0
+            ? Double(nominalFrameRate)
+            : 30
+        let bounded = min(max(raw, 24), Double(limits.maxFrameRate))
+        return Int32(bounded.rounded())
     }
 }
 
@@ -56,7 +115,8 @@ final class AnnotatedVideoExporter {
         sourceURL: URL,
         annotations: [Annotation],
         canvasSize: CGSize,
-        progress: Progress
+        progress: Progress,
+        limits: AnnotatedExportLimits = .production
     ) async throws -> URL {
         progress.stage = "Loading video…"
         progress.fraction = 0
@@ -76,6 +136,12 @@ final class AnnotatedVideoExporter {
             .applying(preferredXform)
             .standardized
             .size
+        try AnnotatedExportBudget.validate(
+            renderSize: renderSize,
+            durationSeconds: totalDuration,
+            annotationCount: annotations.count,
+            limits: limits
+        )
 
         let composition = AVMutableComposition()
         guard let compVideoTrack = composition.addMutableTrack(
@@ -129,7 +195,12 @@ final class AnnotatedVideoExporter {
         videoComposition.renderSize = renderSize
         videoComposition.frameDuration = CMTime(
             value: 1,
-            timescale: CMTimeScale(max(frameRate, 24))
+            timescale: CMTimeScale(
+                AnnotatedExportBudget.outputFrameRate(
+                    from: frameRate,
+                    limits: limits
+                )
+            )
         )
         videoComposition.customVideoCompositorClass = AnnotationCompositor.self
 

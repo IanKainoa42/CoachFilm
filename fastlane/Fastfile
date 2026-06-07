@@ -67,4 +67,58 @@ platform :ios do
     # Upload to TestFlight
     upload_to_testflight
   end
+
+  desc "Build + upload the CURRENT build (no auto-increment) to App Store Connect"
+  lane :ship_upload do
+    project_root = File.expand_path("..", Dir.pwd)
+    sh("cd #{project_root} && xcodegen generate")
+    gym(
+      project: File.join(project_root, "Vid-e-Note.xcodeproj"),
+      scheme: "Vid-e-Note",
+      export_method: "app-store",
+      export_team_id: "WC46K49VFA",
+      export_options: {
+        method: "app-store",
+        provisioningProfiles: {
+          "com.ianrichardson.coachfilm": "com.ianrichardson.coachfilm AppStore"
+        },
+        signingStyle: "manual",
+        teamID: "WC46K49VFA",
+        uploadSymbols: false
+      }
+    )
+    upload_to_testflight(skip_waiting_for_build_processing: true)
+  end
+
+  desc "Stage v1.1: upload screenshots + notes, select the build (NO submit)"
+  lane :ship_stage do |options|
+    deliver(
+      app_identifier: "com.ianrichardson.coachfilm",
+      app_version: "1.1",
+      build_number: options[:build] || "19",
+      screenshots_path: "./fastlane/screenshots",
+      overwrite_screenshots: true,
+      skip_binary_upload: true,
+      submit_for_review: false,
+      run_precheck_before_submit: false,
+      force: true
+    )
+  end
+
+  desc "Submit v1.1 for review with auto-release (build already selected)"
+  lane :ship_submit do |options|
+    deliver(
+      app_identifier: "com.ianrichardson.coachfilm",
+      app_version: "1.1",
+      build_number: options[:build] || "19",
+      skip_binary_upload: true,
+      skip_screenshots: true,
+      skip_metadata: true,
+      submit_for_review: true,
+      automatic_release_after_approval: true,
+      run_precheck_before_submit: false,
+      force: true,
+      submission_information: { export_compliance_uses_encryption: false }
+    )
+  end
 end

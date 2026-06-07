@@ -1,0 +1,2 @@
+• Your session now survives a restart. If the app closes while you're annotating — a phone call, low memory — your video and every mark come right back when you reopen.
+• Refreshed App Store visuals and general polish.

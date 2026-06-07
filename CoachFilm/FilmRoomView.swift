@@ -181,7 +181,12 @@ struct FilmRoomView: View {
                 onboarding.cancelActiveWithoutPersisting()
             }
         }
-        .onAppear { player.loadSampleVideo() }
+        .onAppear {
+            if !SessionStore.shared.restore() {
+                player.loadSampleVideo()
+            }
+            SessionStore.shared.startAutosave()
+        }
         .task {
             // Fire immediately so this beats the sample-video duration onChange
             // (which would otherwise queue drawToggle ahead of tray).
@@ -597,6 +602,7 @@ struct FilmRoomView: View {
             Divider()
             Button {
                 player.loadSampleVideo()
+                SessionStore.shared.setSampleVideo()
                 annotations.clearAll()
                 activeAnnotationID = nil
                 appState.activeShapes = []
@@ -997,6 +1003,7 @@ struct FilmRoomView: View {
             Divider()
             Button {
                 player.loadSampleVideo()
+                SessionStore.shared.setSampleVideo()
                 annotations.clearAll()
                 activeAnnotationID = nil
                 appState.activeShapes = []
@@ -1800,8 +1807,10 @@ struct FilmRoomView: View {
                 return
             }
             await MainActor.run {
-                player.loadVideo(url: video.url)
+                let kept = SessionStore.shared.adopt(videoAt: video.url)
+                player.loadVideo(url: kept)
                 resetForNewVideo()
+                SessionStore.shared.save()
             }
         } catch {
             await MainActor.run { importError = error.localizedDescription }
@@ -1813,8 +1822,10 @@ struct FilmRoomView: View {
         case .success(let url):
             do {
                 let local = try VideoImport.copyToTemp(url)
-                player.loadVideo(url: local)
+                let kept = SessionStore.shared.adopt(videoAt: local)
+                player.loadVideo(url: kept)
                 resetForNewVideo()
+                SessionStore.shared.save()
             } catch {
                 importError = error.localizedDescription
             }

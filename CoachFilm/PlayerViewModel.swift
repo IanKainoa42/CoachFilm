@@ -32,6 +32,10 @@ final class PlayerViewModel: ObservableObject {
 
     private var wasPlayingBeforeScrub: Bool = false
 
+    /// Session-restore playhead, applied once the item is readyToPlay
+    /// (seeking earlier would clamp against duration == 0).
+    private var pendingRestoreTime: Double?
+
     init() {
         addPeriodicTimeObserver()
         observeRate()
@@ -54,10 +58,11 @@ final class PlayerViewModel: ObservableObject {
         loadVideo(url: url)
     }
 
-    func loadVideo(url: URL) {
+    func loadVideo(url: URL, restoringTo restoreTime: Double? = nil) {
         let item = AVPlayerItem(url: url)
+        pendingRestoreTime = restoreTime
         observeItem(item)
-        currentTime = 0
+        currentTime = restoreTime ?? 0
         duration = 0
         player.replaceCurrentItem(with: item)
     }
@@ -163,9 +168,13 @@ final class PlayerViewModel: ObservableObject {
     private func observeItem(_ item: AVPlayerItem) {
         statusObserver = item.observe(\.status, options: [.new]) { [weak self] item, _ in
             Task { @MainActor in
-                guard item.status == .readyToPlay else { return }
+                guard let self, item.status == .readyToPlay else { return }
                 let seconds = item.duration.seconds
-                self?.duration = seconds.isFinite ? seconds : 0
+                self.duration = seconds.isFinite ? seconds : 0
+                if let t = self.pendingRestoreTime {
+                    self.pendingRestoreTime = nil
+                    self.seek(to: t)
+                }
             }
         }
 

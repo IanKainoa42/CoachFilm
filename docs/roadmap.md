@@ -11,7 +11,17 @@
   undiscoverable in-app; consider a "mirroring active" hint.
 - Logged here because Linear free tier is at the issue cap.
 
+## Positioning (Ian, 2026-06-07)
+- Vid-e-Note is a **GENERAL-USE telestrator for anybody** — NOT coach-only. Anyone
+  drawing on video: coaches, teachers teaching film, editors, etc. Coaches/film
+  teachers may benefit most, but copy must stay general. (Cinematic sample footage
+  is on-message for this; don't force a sports frame.)
+
 ## Marketing context
 - Price changed $4.99 → $0.99 on 2026-06-06 (income push, impulse-buy positioning).
-- Listing is the thinnest in the family: 2 raw iPhone shots (6.5"), 1 iPad, no captions,
-  no preview video. Captioned framing pass approved by Ian 2026-06-06 — pending.
+- Framing pass DONE 2026-06-07: 3 captioned 6.9" lead frames in
+  marketing/screenshots/en-US/ (01 "Draw on any video", 02 "Pen, shapes & angles",
+  03 "No subscription. Nothing uploaded"), general-use copy, black+yellow brand.
+  Preview at marketing/preview/appstore-preview.html.
+- Open: subtitle/keywords not tracked in repo (pull from ASC). Inner footage is the
+  cinematic sample — swap for a real clip anytime (general positioning means it's fine).

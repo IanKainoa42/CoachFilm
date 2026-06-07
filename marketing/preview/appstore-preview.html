@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Vid-e-Note — Live Listing Preview</title>
+<style>
+  :root { --text:#1d1d1f; --muted:#86868b; --rule:#d2d2d7; --blue:#0071e3; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif; background:#fff; color:var(--text); -webkit-font-smoothing:antialiased; }
+  .banner { background:#1d1d1f; color:#f5f5f7; font-size:13px; padding:10px 24px; }
+  .banner strong { color:#fff; }
+  .page { max-width:980px; margin:0 auto; padding:40px 24px 80px; }
+  header.app { display:flex; gap:28px; align-items:flex-start; padding-bottom:28px; border-bottom:1px solid var(--rule); }
+  .icon { width:196px; height:196px; border-radius:44px; flex-shrink:0; box-shadow:0 0 0 1px rgba(0,0,0,.08) inset; object-fit:cover; }
+  .head-text { padding-top:6px; flex:1; }
+  h1 { font-size:30px; font-weight:700; line-height:1.15; }
+  .subtitle { font-size:19px; color:var(--muted); margin-top:2px; }
+  .seller { font-size:14px; color:var(--blue); margin-top:10px; }
+  .price-row { display:flex; align-items:center; gap:14px; margin-top:22px; }
+  .get { background:var(--blue); color:#fff; border-radius:980px; padding:7px 22px; font-size:14px; font-weight:600; border:none; }
+  .meta-strip { display:flex; margin-top:26px; border-top:1px solid var(--rule); padding-top:14px; }
+  .meta-cell { padding:0 28px; text-align:center; border-right:1px solid var(--rule); }
+  .meta-cell:first-child { padding-left:0; }
+  .meta-cell:last-child { border-right:none; }
+  .meta-label { font-size:10px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); font-weight:600; }
+  .meta-value { font-size:17px; color:var(--muted); font-weight:600; margin-top:4px; }
+  .meta-sub { font-size:11px; color:var(--muted); margin-top:2px; }
+  section { padding:28px 0; border-bottom:1px solid var(--rule); }
+  h2 { font-size:22px; font-weight:700; margin-bottom:16px; }
+  .shots { display:flex; gap:14px; overflow-x:auto; padding-bottom:8px; }
+  .shots img, .shots video { height:440px; border-radius:22px; flex-shrink:0; box-shadow:0 0 0 1px rgba(0,0,0,.1) inset, 0 2px 10px rgba(0,0,0,.08); }
+  .shots.pad img, .shots.pad video { height:330px; }
+  .promo { font-size:15px; line-height:1.5; margin-bottom:14px; font-style:italic; }
+  .desc { font-size:15px; line-height:1.5; white-space:pre-wrap; }
+  .ratings { display:flex; align-items:baseline; gap:14px; }
+  .ratings .big { font-size:44px; font-weight:700; color:var(--muted); }
+  .ratings .note { font-size:14px; color:var(--muted); }
+  .info-grid { display:grid; grid-template-columns:1fr 1fr; gap:0 48px; }
+  .info-row { display:flex; justify-content:space-between; padding:10px 0; border-bottom:1px solid #e8e8ed; font-size:13px; }
+  .info-row .k { color:var(--muted); }
+  .flag { background:#fff8e1; border:1px solid #f0d77b; border-radius:10px; padding:12px 14px; font-size:13px; margin-top:16px; color:#6d5400; }
+</style></head><body>
+<div class="banner"><strong>Vid-e-Note — LIVE listing</strong> · price changed $4.99 → $0.99 on 2026-06-06 · as on the App Store today (v1.0) · rendered 2026-06-06 by /brand</div>
+<div class="page">
+  <header class="app">
+    <img class="icon" src="https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/10/fb/db/10fbdb97-9108-8d36-8581-77c265257323/AppIcon-0-0-1x_U007epad-0-1-85-220.png/512x512bb.jpg" alt="icon">
+    <div class="head-text">
+      <h1>Vid-e-Note</h1>
+      <div class="subtitle">(subtitle not on file locally — lives in ASC)</div>
+      <div class="seller">Ian Kainoa Richardson</div>
+      <div class="price-row"><button class="get">$0.99</button></div>
+      <div class="meta-strip">
+        <div class="meta-cell"><div class="meta-label">Ratings</div><div class="meta-value">—</div><div class="meta-sub">No ratings yet</div></div>
+        <div class="meta-cell"><div class="meta-label">Category</div><div class="meta-value">🏅</div><div class="meta-sub">Photo &amp; Video</div></div>
+        <div class="meta-cell"><div class="meta-label">Version</div><div class="meta-value">1.0</div><div class="meta-sub">live</div></div>
+        <div class="meta-cell"><div class="meta-label">Price</div><div class="meta-value">$0.99</div><div class="meta-sub"></div></div>
+      </div>
+    </div>
+  </header>
+  <div class="flag">✅ Framing pass done 2026-06-07 — 3 captioned 6.9" lead frames (general-use positioning, black+yellow brand). Original raw shots follow. ⚠️ Still pending: subtitle/keywords aren't tracked in the repo (ASO lives only in ASC); inner footage is the cinematic sample — swap for your own clip anytime.</div>
+  <section>
+    <h2>iPhone Screenshots</h2>
+    <div class="shots">
+      <img src="../screenshots/en-US/01_framed.png" alt="">
+      <img src="../screenshots/en-US/02_framed.png" alt="">
+      <img src="../screenshots/en-US/03_framed.png" alt="">
+      <img src="../../AppStoreScreenshots/iphone_6_5_annotated.png" alt="">
+      <img src="../../AppStoreScreenshots/iphone_6_5_clean.png" alt="">
+    </div>
+  </section>
+  <section>
+    <h2>iPad Screenshots</h2>
+    <div class="shots pad">
+      <img src="../../AppStoreScreenshots/ipad_13_landscape.png" alt="">
+    </div>
+  </section>
+  <section>
+    <div class="promo">Draw on any video with Apple Pencil — the telestrator for coaches, teachers, and editors. Mirror to Apple TV. No subscription. Nothing uploaded.</div>
+    <div class="desc">Mark up any video with a tap. Vid-e-Note turns your iPhone or iPad into a video annotation canvas — draw, highlight, and sketch directly on your footage using Apple Pencil or your finger.
+
+Whether you&#x27;re a teacher breaking down a concept, a filmmaker reviewing a cut, a coach diagramming a play, or a creator adding visual callouts — Vid-e-Note gets out of the way and lets you work.
+
+• Draw with ink, shapes, and highlighters over any video
+• Apple Pencil support with double-tap and squeeze shortcuts
+• Pinch to zoom in on any area of your footage
+• Mirror to an external display or Apple TV with AirPlay
+• Export your marked-up video to share anywhere
+
+Great for film class critique, sports film review, real estate walkthroughs, or any time you need to show — not just tell.
+
+No subscriptions. Your videos stay on your device — nothing is uploaded or shared.
+
+Vid-e-Note. Draw on it.</div>
+  </section>
+  <section>
+    <h2>Ratings &amp; Reviews</h2>
+    <div class="ratings"><span class="big">—</span><span class="note">No ratings yet (0 ratings on the live store)</span></div>
+  </section>
+</div>
+</body></html>

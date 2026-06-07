@@ -5,45 +5,31 @@
     background: radial-gradient(ellipse 130% 50% at 50% -8%, #1c1c10 0%, #0c0c0d 52%, #050506 100%);
     font-family:-apple-system,"SF Pro Display","Helvetica Neue",sans-serif; color:#fff; position:relative; }
   .dots { position:absolute; inset:0; opacity:.30;
-    background-image:
-      radial-gradient(2px 2px at 14% 6%, #ffd60a 50%, transparent 51%),
+    background-image: radial-gradient(2px 2px at 14% 6%, #ffd60a 50%, transparent 51%),
       radial-gradient(1.5px 1.5px at 80% 8%, #fff 50%, transparent 51%),
       radial-gradient(1.5px 1.5px at 36% 13%, #ffd60a 50%, transparent 51%); }
   h1 { padding-top:150px; font-size:120px; font-weight:800; letter-spacing:-1.5px; line-height:1.04; text-align:center; position:relative; }
   h1 .y { color:#ffd60a; }
   .sub { margin-top:30px; font-size:46px; font-weight:500; color:#9a9a93; text-align:center; position:relative; }
-
-  /* ---- phone app shell ---- */
   .phone { position:absolute; left:50%; transform:translateX(-50%); top:560px; width:1100px; height:2240px;
     background:#0b0b0c; border-radius:62px; border:3px solid rgba(255,255,255,.10);
     box-shadow: 0 -6px 90px rgba(255,214,10,.16), 0 28px 80px rgba(0,0,0,.65); padding:64px 40px 0; }
-  /* status pill row */
   .topbar { display:flex; align-items:center; gap:18px; margin-bottom:30px; }
   .sq { width:108px; height:108px; border-radius:26px; background:#1a1a1c; display:flex; align-items:center; justify-content:center; font-size:48px; }
   .pill { flex:1; height:96px; border-radius:48px; background:#1a1a1c; display:flex; align-items:center; justify-content:center; gap:14px; font-size:40px; font-weight:600; letter-spacing:2px; }
-  .pill .marks { color:#ffd60a; }
-  .pill .dot { width:16px; height:16px; border-radius:50%; background:#ffd60a; }
-  .pill .time { color:#8a8a8a; font-variant-numeric:tabular-nums; }
-  /* video */
-  .video { position:relative; width:100%; height:1010px; border-radius:34px; overflow:hidden; background:#000;
-    display:flex; align-items:center; justify-content:center; }
+  .pill .marks { color:#ffd60a; } .pill .dot { width:16px; height:16px; border-radius:50%; background:#ffd60a; } .pill .time { color:#8a8a8a; }
+  .video { position:relative; width:100%; height:1010px; border-radius:34px; overflow:hidden; background:#000; display:flex; align-items:center; }
   .video img { width:100%; height:100%; object-fit:cover; }
   .video svg { position:absolute; inset:0; width:100%; height:100%; }
   .zoom { position:absolute; right:22px; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; gap:14px; }
   .zoom div { width:74px; height:74px; border-radius:18px; background:rgba(60,60,60,.7); display:flex; align-items:center; justify-content:center; font-size:38px; color:#ddd; }
-  /* tools */
-  .tools { display:flex; gap:0; justify-content:space-between; margin-top:34px; padding:18px 16px; background:#151517; border-radius:30px; }
-  .tool { flex:1; text-align:center; }
-  .tool .ic { font-size:40px; height:48px; }
-  .tool .lb { font-size:24px; color:#b8b8b8; margin-top:4px; }
-  .tool.on { background:#3a3413; border-radius:18px; padding:6px 0; }
-  .tool.on .ic, .tool.on .lb { color:#ffd60a; }
+  .tools { display:flex; justify-content:space-between; margin-top:34px; padding:18px 16px; background:#151517; border-radius:30px; }
+  .tool { flex:1; text-align:center; } .tool .ic { font-size:40px; height:48px; } .tool .lb { font-size:24px; color:#b8b8b8; margin-top:4px; }
+  .tool.on { background:#3a3413; border-radius:18px; padding:6px 0; } .tool.on .ic, .tool.on .lb { color:#ffd60a; }
   .tool.danger .ic, .tool.danger .lb { color:#e05656; }
-  /* scrubber */
   .scrub { margin-top:46px; height:70px; border-radius:18px; background:#1a1a1c; position:relative; }
-  .scrub .fill { position:absolute; left:0; top:0; bottom:0; width:34%; background:#2a2a2c; border-radius:18px; }
-  .scrub .thumb { position:absolute; left:34%; top:50%; transform:translate(-50%,-50%); width:42px; height:42px; border-radius:50%; background:#fff; }
-  /* transport */
+  .scrub .fill { position:absolute; left:0; top:0; bottom:0; width:42%; background:#2a2a2c; border-radius:18px; }
+  .scrub .thumb { position:absolute; left:42%; top:50%; transform:translate(-50%,-50%); width:42px; height:42px; border-radius:50%; background:#fff; }
   .transport { display:flex; align-items:center; justify-content:space-between; margin-top:50px; padding:0 8px; }
   .tbtn { width:108px; height:108px; border-radius:30px; background:#1a1a1c; display:flex; align-items:center; justify-content:center; font-size:46px; color:#eee; }
   .play { width:128px; height:128px; border-radius:34px; background:#ffd60a; color:#111; box-shadow:0 0 50px rgba(255,214,10,.5); font-size:54px; }
@@ -52,46 +38,36 @@
 <body>
   <div class="dots"></div>
   <h1>Diagram <span class="y">any play</span>.</h1>
-  <div class="sub">Routes, coverages, the whole scheme — drawn right on the film.</div>
-
+  <div class="sub">Routes, runs and reads — drawn right on the field.</div>
   <div class="phone">
-    <div class="topbar">
-      <div class="sq">⬇︎</div>
-      <div class="pill"><span class="dot"></span><span class="marks">9 marks</span><span class="time">· 00:04 / 00:05</span></div>
-      <div class="sq">⬆︎</div>
-    </div>
-
+    <div class="topbar"><div class="sq">⬇︎</div>
+      <div class="pill"><span class="dot"></span><span class="marks">7 marks</span><span class="time">· 00:03 / 00:05</span></div>
+      <div class="sq">⬆︎</div></div>
     <div class="video">
-      <img src="file:///tmp/field.png">
-      <svg viewBox="0 0 1100 1010" preserveAspectRatio="none">
+      <img src="file:///Users/ianrichardson/Projects/CoachFilm/marketing/screenshots/stock/pitch.jpg">
+      <svg viewBox="0 0 1020 1010" preserveAspectRatio="none">
         <defs>
-          <marker id="ah" markerWidth="6" markerHeight="6" refX="4" refY="3" orient="auto">
-            <path d="M0,0 L6,3 L0,6 Z" fill="#ffd60a"/>
-          </marker>
-          <marker id="ahc" markerWidth="6" markerHeight="6" refX="4" refY="3" orient="auto">
-            <path d="M0,0 L6,3 L0,6 Z" fill="#33d4ff"/>
-          </marker>
+          <marker id="ah" markerWidth="6" markerHeight="6" refX="4.5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#ffd60a"/></marker>
         </defs>
-        <!-- offense routes (yellow) from O players, right side -->
-        <g fill="none" stroke="#ffd60a" stroke-width="9" stroke-linecap="round" marker-end="url(#ah)">
-          <path d="M548,250 C560,170 600,150 660,150"/>            <!-- out -->
-          <path d="M548,330 L548,150"/>                              <!-- go -->
-          <path d="M548,470 C560,560 620,580 690,560"/>             <!-- flat/option -->
-          <path d="M548,600 L640,500"/>                             <!-- slant -->
-          <path d="M620,560 L740,560"/>                             <!-- RB swing -->
+        <!-- player nodes -->
+        <g>
+          <circle cx="360" cy="640" r="40" fill="none" stroke="#ffd60a" stroke-width="10"/>
+          <circle cx="560" cy="560" r="40" fill="none" stroke="#ffd60a" stroke-width="10"/>
+          <circle cx="720" cy="660" r="40" fill="none" stroke="#ffd60a" stroke-width="10"/>
         </g>
-        <!-- QB read arrow (cyan) -->
-        <g fill="none" stroke="#33d4ff" stroke-width="8" stroke-linecap="round" stroke-dasharray="2 10" marker-end="url(#ahc)">
-          <path d="M600,540 C640,360 600,300 612,240"/>
+        <!-- passing / run arrows -->
+        <g fill="none" stroke="#ffd60a" stroke-width="10" stroke-linecap="round" marker-end="url(#ah)">
+          <path d="M396,612 L524,588"/>                      <!-- pass 1 -->
+          <path d="M584,524 C660,470 700,520 712,616"/>     <!-- pass 2 (curved) -->
+          <path d="M720,620 C700,420 560,360 540,250"/>     <!-- run to goal -->
         </g>
-        <!-- circle the QB (cyan) -->
-        <ellipse cx="600" cy="540" rx="58" ry="58" fill="none" stroke="#33d4ff" stroke-width="9"/>
-        <!-- box the key defender (red) -->
-        <rect x="372" y="300" width="120" height="120" rx="10" fill="none" stroke="#ff5b5b" stroke-width="8"/>
+        <!-- highlight key player (cyan) -->
+        <circle cx="560" cy="560" r="64" fill="none" stroke="#33d4ff" stroke-width="9" stroke-dasharray="4 8"/>
+        <!-- mark a defender (red) -->
+        <rect x="430" y="360" width="110" height="110" rx="12" fill="none" stroke="#ff5b5b" stroke-width="8"/>
       </svg>
       <div class="zoom"><div>+</div><div>−</div></div>
     </div>
-
     <div class="tools">
       <div class="tool on"><div class="ic">✎</div><div class="lb">Pen</div></div>
       <div class="tool"><div class="ic">▱</div><div class="lb">Highlight</div></div>
@@ -103,15 +79,7 @@
       <div class="tool"><div class="ic">↷</div><div class="lb">Redo</div></div>
       <div class="tool danger"><div class="ic">🗑</div><div class="lb">Clear</div></div>
     </div>
-
     <div class="scrub"><div class="fill"></div><div class="thumb"></div></div>
-
-    <div class="transport">
-      <div class="tbtn">🔊</div>
-      <div class="tbtn">⤙</div>
-      <div class="tbtn play">▶</div>
-      <div class="tbtn">⤚</div>
-      <div class="tbtn speed">1.0×</div>
-    </div>
+    <div class="transport"><div class="tbtn">🔊</div><div class="tbtn">⤙</div><div class="tbtn play">▶</div><div class="tbtn">⤚</div><div class="tbtn speed">1.0×</div></div>
   </div>
 </body></html>

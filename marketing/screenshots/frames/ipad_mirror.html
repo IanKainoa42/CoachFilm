@@ -1,0 +1,62 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { width:2752px; height:2064px; overflow:hidden;
+    background: radial-gradient(ellipse 110% 70% at 50% -6%, #1c1c10 0%, #0c0c0d 52%, #050506 100%);
+    font-family:-apple-system,"SF Pro Display","Helvetica Neue",sans-serif; color:#fff; position:relative; }
+  .dots { position:absolute; inset:0; opacity:.28; background-image: radial-gradient(2px 2px at 10% 8%, #ffd60a 50%, transparent 51%), radial-gradient(1.5px 1.5px at 86% 10%, #fff 50%, transparent 51%); }
+  h1 { padding-top:110px; font-size:124px; font-weight:800; letter-spacing:-2px; text-align:center; position:relative; }
+  h1 .y { color:#ffd60a; }
+  .sub { margin-top:24px; font-size:50px; font-weight:500; color:#9a9a93; text-align:center; position:relative; }
+
+  /* big TV showing clean feed (left) */
+  .tv { position:absolute; left:150px; top:520px; width:1560px; height:1010px; background:#0a0a0a; border:22px solid #161618; border-radius:30px; overflow:hidden; box-shadow:0 34px 100px rgba(0,0,0,.6), 0 0 90px rgba(255,214,10,.10); }
+  .tv .feed { position:absolute; inset:0; } .tv .feed img { width:100%; height:100%; object-fit:cover; } .tv .feed svg { position:absolute; inset:0; width:100%; height:100%; }
+  .tv .badge { position:absolute; top:26px; right:30px; background:rgba(0,0,0,.5); border-radius:34px; padding:14px 32px; font-size:34px; color:#fff; }
+  .neck { position:absolute; left:930px; top:1530px; width:70px; height:70px; background:#161618; }
+  .stand { position:absolute; left:790px; top:1598px; width:350px; height:46px; background:#161618; border-radius:0 0 18px 18px; }
+  .airline { position:absolute; left:830px; top:1660px; font-size:38px; color:#ffd60a; letter-spacing:4px; }
+
+  /* iPad in foreground (right), drawing */
+  .pad { position:absolute; right:150px; top:740px; width:1180px; height:880px; background:#0b0b0c; border-radius:46px; border:14px solid #1c1c1e; overflow:hidden; box-shadow:0 44px 120px rgba(0,0,0,.7); transform:rotate(-3deg); }
+  .feed2 { position:absolute; inset:0; } .feed2 img { width:100%; height:100%; object-fit:cover; } .feed2 svg { position:absolute; inset:0; width:100%; height:100%; }
+  .ptop { position:absolute; top:18px; left:90px; right:90px; height:60px; display:flex; align-items:center; gap:18px; background:rgba(18,18,20,.82); border-radius:30px; padding:0 24px; }
+  .ptop .pt { font-size:22px; color:#cfcfcf; } .ptop .ptrack { flex:1; height:8px; background:#3a3a3c; border-radius:6px; } .ptop .pp { width:42px; height:42px; border-radius:12px; background:#ffd60a; color:#111; display:flex; align-items:center; justify-content:center; font-size:22px; }
+  .prail { position:absolute; right:18px; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; gap:12px; background:rgba(18,18,20,.82); border-radius:26px; padding:14px 10px; }
+  .prail .pr { width:54px; height:54px; border-radius:15px; background:#262628; display:flex; align-items:center; justify-content:center; font-size:26px; color:#e8e8e8; } .prail .pr.on { background:#3a3413; color:#ffd60a; } .prail .pr.col { color:#ffd60a; }
+  .pmarks { position:absolute; left:24px; top:96px; background:rgba(18,18,20,.82); border-radius:30px; padding:10px 22px; font-size:26px; font-weight:600; color:#ffd60a; }
+  .phand { position:absolute; right:300px; bottom:90px; font-size:140px; transform:rotate(-12deg); filter:drop-shadow(0 8px 16px rgba(0,0,0,.6)); }
+</style></head>
+<body>
+  <div class="dots"></div>
+  <h1>Draw on iPad. <span class="y">Show it big</span>.</h1>
+  <div class="sub">Mirror a clean feed to any screen — live, as you draw.</div>
+
+  <div class="tv">
+    <div class="feed">
+      <img src="file:///Users/ianrichardson/Projects/CoachFilm/marketing/screenshots/stock/hoop.jpg">
+      <svg viewBox="0 0 1560 1010" preserveAspectRatio="none">
+        <defs><marker id="ah" markerWidth="6" markerHeight="6" refX="4.5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#ffd60a"/></marker></defs>
+        <path d="M420,780 C620,260 860,270 980,420" fill="none" stroke="#ffd60a" stroke-width="11" stroke-linecap="round" stroke-dasharray="3 16" marker-end="url(#ah)"/>
+        <ellipse cx="420" cy="780" rx="66" ry="66" fill="none" stroke="#33d4ff" stroke-width="10"/>
+        <ellipse cx="985" cy="425" rx="82" ry="50" fill="none" stroke="#ff5b5b" stroke-width="10"/>
+      </svg>
+    </div>
+    <div class="badge">▤ AirPlay · Clean Feed</div>
+  </div>
+  <div class="neck"></div><div class="stand"></div><div class="airline">MIRRORING</div>
+
+  <div class="pad">
+    <div class="feed2">
+      <img src="file:///Users/ianrichardson/Projects/CoachFilm/marketing/screenshots/stock/hoop.jpg">
+      <svg viewBox="0 0 1180 880" preserveAspectRatio="none">
+        <path d="M320,680 C470,210 650,220 740,360" fill="none" stroke="#ffd60a" stroke-width="14" stroke-linecap="round" stroke-dasharray="3 18"/>
+        <ellipse cx="320" cy="680" rx="56" ry="56" fill="none" stroke="#33d4ff" stroke-width="14"/>
+      </svg>
+    </div>
+    <div class="ptop"><span class="pt">00:01</span><div class="ptrack"></div><span class="pt">00:05</span><div class="pp">▶</div></div>
+    <div class="pmarks">● 3 marks</div>
+    <div class="prail"><div class="pr on">✎</div><div class="pr">▱</div><div class="pr">◰</div><div class="pr col">●</div><div class="pr">🔥</div></div>
+    <div class="phand">✍︎</div>
+  </div>
+</body></html>

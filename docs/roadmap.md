@@ -1,10 +1,11 @@
 # Vid-e-Note Roadmap
 
 ## QA findings 2026-06-06 (full report: ~/fsu/90-System/QA-Reports/CoachFilm/2026-06-06-1727.md)
-- ~~DECISION PENDING~~ DECIDED + FIXED 2026-06-07 (Ian: "It should be a warm restart"):
-  SessionStore now persists video + annotations + playback state across cold starts.
-  Verified on sim: import → draw → cold kill → relaunch restores identically; Sample
-  reset → cold kill stays pristine. Ships with the next update.
+- ~~DECISION PENDING~~ DECIDED + FIXED + VERIFIED ON DEVICE 2026-06-07 (Ian:
+  "It should be a warm restart" → "this all worked" on ianPad). SessionStore
+  persists video + annotations + playback across cold starts. Verified on the
+  iPad Air M3: import → draw → swipe-up/reap → reopen restores identically;
+  Sample reset stays pristine. Commit 381f970. Ships with the next update.
 - Low: onboarding pager doesn't swipe, no Back (buttons only).
 - UX note: Clean Feed/AirPlay works only via system mirroring (auto external-display scene) —
   undiscoverable in-app; consider a "mirroring active" hint.

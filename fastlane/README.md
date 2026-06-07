@@ -39,6 +39,30 @@ Update what's to test note on the latest build
 
 Push a new beta build to TestFlight
 
+### ios ship_upload
+
+```sh
+[bundle exec] fastlane ios ship_upload
+```
+
+Build + upload the CURRENT build (no auto-increment) to App Store Connect
+
+### ios ship_stage
+
+```sh
+[bundle exec] fastlane ios ship_stage
+```
+
+Stage v1.1: upload screenshots + notes, select the build (NO submit)
+
+### ios ship_submit
+
+```sh
+[bundle exec] fastlane ios ship_submit
+```
+
+Submit v1.1 for review with auto-release (build already selected)
+
 ----
 
 This README.md is auto-generated and will be re-generated every time [_fastlane_](https://fastlane.tools) is run.

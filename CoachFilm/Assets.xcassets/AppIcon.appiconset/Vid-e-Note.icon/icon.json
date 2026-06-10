@@ -1,0 +1,64 @@
+{
+  "fill": {
+    "automatic-gradient": "display-p3:0.82000,0.82000,0.79000,1.00000"
+  },
+  "groups": [
+    {
+      "blur-material": 0.56,
+      "layers": [
+        {
+          "blend-mode": "normal",
+          "fill": "none",
+          "glass": true,
+          "image-name": "Vid-e-Note-1024.png",
+          "name": "Vid-e-Note-1024",
+          "opacity": 1,
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.35
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.28
+      }
+    },
+    {
+      "blend-mode": "overlay",
+      "blur-material": 0.34,
+      "layers": [],
+      "lighting": "individual",
+      "position": {
+        "scale": 1,
+        "translation-in-points": [
+          0,
+          8
+        ]
+      },
+      "shadow": {
+        "kind": "layer-color",
+        "opacity": 0.05
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.38
+      }
+    }
+  ],
+  "supported-platforms": {
+    "circles": [
+      "watchOS"
+    ],
+    "squares": "shared"
+  }
+}

@@ -51,3 +51,40 @@ enum RailLayoutPolicy {
         return nextOrder
     }
 }
+
+enum FilmRoomSafetyPolicy {
+    static func requiresDiscardConfirmation(annotationCount: Int) -> Bool {
+        annotationCount > 0
+    }
+}
+
+enum PortraitToolDockLayoutPolicy {
+    static let spacing: CGFloat = Theme.Metrics.tightGap
+    static let innerPadding: CGFloat = 10
+
+    static func columnCount(isPhone: Bool) -> Int {
+        isPhone ? 5 : 9
+    }
+
+    static func rowCount(itemCount: Int, isPhone: Bool) -> Int {
+        guard itemCount > 0 else { return 0 }
+        let columns = columnCount(isPhone: isPhone)
+        return Int(ceil(Double(itemCount) / Double(columns)))
+    }
+
+    static func tileWidth(
+        containerWidth: CGFloat,
+        outerHorizontalPadding: CGFloat,
+        isPhone: Bool
+    ) -> CGFloat {
+        let columns = CGFloat(columnCount(isPhone: isPhone))
+        let available = max(
+            0,
+            containerWidth
+                - (outerHorizontalPadding * 2)
+                - (innerPadding * 2)
+                - (spacing * (columns - 1))
+        )
+        return available / columns
+    }
+}

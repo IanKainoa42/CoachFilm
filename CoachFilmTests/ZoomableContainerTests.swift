@@ -49,6 +49,37 @@ final class RailLayoutPolicyTests: XCTestCase {
     }
 }
 
+final class FilmRoomSafetyPolicyTests: XCTestCase {
+    func testExistingMarksRequireConfirmationBeforeDiscard() {
+        XCTAssertTrue(FilmRoomSafetyPolicy.requiresDiscardConfirmation(annotationCount: 1))
+        XCTAssertTrue(FilmRoomSafetyPolicy.requiresDiscardConfirmation(annotationCount: 12))
+    }
+
+    func testEmptySessionCanBeReplacedWithoutConfirmation() {
+        XCTAssertFalse(FilmRoomSafetyPolicy.requiresDiscardConfirmation(annotationCount: 0))
+    }
+}
+
+final class PortraitToolDockLayoutPolicyTests: XCTestCase {
+    func testPhoneDockUsesTwoRowsAndMaintainsMinimumTapWidth() {
+        XCTAssertEqual(PortraitToolDockLayoutPolicy.columnCount(isPhone: true), 5)
+        XCTAssertEqual(PortraitToolDockLayoutPolicy.rowCount(itemCount: 9, isPhone: true), 2)
+        XCTAssertGreaterThanOrEqual(
+            PortraitToolDockLayoutPolicy.tileWidth(
+                containerWidth: 320,
+                outerHorizontalPadding: 16,
+                isPhone: true
+            ),
+            44
+        )
+    }
+
+    func testTabletDockRemainsOneRow() {
+        XCTAssertEqual(PortraitToolDockLayoutPolicy.columnCount(isPhone: false), 9)
+        XCTAssertEqual(PortraitToolDockLayoutPolicy.rowCount(itemCount: 9, isPhone: false), 1)
+    }
+}
+
 final class VideoImportSecurityTests: XCTestCase {
     func testCopyToTempRejectsFilesOverPolicyLimit() throws {
         let source = try makeTemporaryVideo(bytes: Data(repeating: 0, count: 16))

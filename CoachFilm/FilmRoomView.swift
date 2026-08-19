@@ -14,6 +14,73 @@ struct RailDrag {
     var targetIndex: Int           // insertion slot in the target rail's visible list
 }
 
+private enum PendingDestructiveAction: Identifiable {
+    case clearAll
+    case replaceWithSample
+    case replaceWithVideo(URL)
+
+    var id: String {
+        switch self {
+        case .clearAll:
+            return "clear-all"
+        case .replaceWithSample:
+            return "replace-with-sample"
+        case .replaceWithVideo(let url):
+            return "replace-with-video-\(url.absoluteString)"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .clearAll:
+            return "Clear all marks?"
+        case .replaceWithSample, .replaceWithVideo:
+            return "Replace the current video?"
+        }
+    }
+
+    var confirmLabel: String {
+        switch self {
+        case .clearAll:
+            return "Clear All Marks"
+        case .replaceWithSample, .replaceWithVideo:
+            return "Replace Video"
+        }
+    }
+
+    func message(annotationCount: Int) -> String {
+        let markWord = annotationCount == 1 ? "mark" : "marks"
+        switch self {
+        case .clearAll:
+            return "This permanently removes all \(annotationCount) \(markWord) from the current video."
+        case .replaceWithSample, .replaceWithVideo:
+            return "Loading another video permanently removes all \(annotationCount) \(markWord) from the current session."
+        }
+    }
+}
+
+private struct DestructiveActionAlertModifier: ViewModifier {
+    @Binding var action: PendingDestructiveAction?
+    let annotationCount: Int
+    let onConfirm: (PendingDestructiveAction) -> Void
+    let onCancel: (PendingDestructiveAction) -> Void
+
+    func body(content: Content) -> some View {
+        content.alert(item: $action) { action in
+            Alert(
+                title: Text(action.title),
+                message: Text(action.message(annotationCount: annotationCount)),
+                primaryButton: .destructive(Text(action.confirmLabel)) {
+                    onConfirm(action)
+                },
+                secondaryButton: .cancel {
+                    onCancel(action)
+                }
+            )
+        }
+    }
+}
+
 struct FilmRoomView: View {
     @ObservedObject private var appState = AppState.shared
 
@@ -39,6 +106,7 @@ struct FilmRoomView: View {
     @State private var coachAnchors: [String: CGRect] = [:]
     @State private var hasFiredDrawToggleHint = false
     @State private var importError: String?
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     // Phase 3 preferences + customize
     @ObservedObject private var prefs = AppState.shared.prefs
@@ -301,6 +369,14 @@ struct FilmRoomView: View {
         } message: { msg in
             Text(msg)
         }
+        .modifier(
+            DestructiveActionAlertModifier(
+                action: $pendingDestructiveAction,
+                annotationCount: annotations.annotations.count,
+                onConfirm: performDestructiveAction,
+                onCancel: cancelDestructiveAction
+            )
+        )
     }
 
     // MARK: - Shared video + canvas + shapes stack
@@ -308,7 +384,7 @@ struct FilmRoomView: View {
     private var videoCanvasStack: some View {
         GeometryReader { canvasGeo in
             ZoomableContainer(
-                onTwoFingerSwipeUp: { clearEverything() },
+                onTwoFingerSwipeUp: { requestClearEverything() },
                 requiresTwoFingerPan: activeShapeTool != nil,
                 proxy: zoomProxy
             ) {
@@ -601,13 +677,7 @@ struct FilmRoomView: View {
             }
             Divider()
             Button {
-                player.loadSampleVideo()
-                SessionStore.shared.setSampleVideo()
-                annotations.clearAll()
-                activeAnnotationID = nil
-                appState.activeShapes = []
-                canvas.drawing = PKDrawing()
-                appState.activeDrawing = PKDrawing()
+                requestVideoReplacement(.replaceWithSample)
             } label: {
                 Label("Sample", systemImage: "film")
             }
@@ -711,7 +781,7 @@ struct FilmRoomView: View {
             onHide: { prefs.hiddenTools.insert("clear") },
             wobblePhase: wobblePhase
         ) {
-            clearEverything()
+            requestClearEverything()
         }
     }
 
@@ -1002,13 +1072,7 @@ struct FilmRoomView: View {
             }
             Divider()
             Button {
-                player.loadSampleVideo()
-                SessionStore.shared.setSampleVideo()
-                annotations.clearAll()
-                activeAnnotationID = nil
-                appState.activeShapes = []
-                canvas.drawing = PKDrawing()
-                appState.activeDrawing = PKDrawing()
+                requestVideoReplacement(.replaceWithSample)
             } label: {
                 Label("Sample", systemImage: "film")
             }
@@ -1102,10 +1166,14 @@ struct FilmRoomView: View {
     }
 
     private var portraitToolDock: some View {
-        // 9-col grid: Pen, Highlight, Color, Eraser, Shapes, Live, Undo, Redo, Clear.
-        // (Spec calls for 8 + no Redo; Ian wants Redo too — bumped to 9.)
-        let columns = Array(repeating: GridItem(.flexible(), spacing: Theme.Metrics.tightGap), count: 9)
-        return LazyVGrid(columns: columns, spacing: Theme.Metrics.tightGap) {
+        // Phones use a 5/4 split so every control remains comfortably tappable.
+        // iPad keeps the single-row nine-tool workspace.
+        let columnCount = PortraitToolDockLayoutPolicy.columnCount(isPhone: isPhone)
+        let columns = Array(
+            repeating: GridItem(.flexible(), spacing: PortraitToolDockLayoutPolicy.spacing),
+            count: columnCount
+        )
+        return LazyVGrid(columns: columns, spacing: PortraitToolDockLayoutPolicy.spacing) {
             dockTile(
                 icon: "pencil.tip",
                 label: "Pen",
@@ -1176,10 +1244,10 @@ struct FilmRoomView: View {
             }
 
             dockTile(icon: "trash", label: "Clear", tint: .danger) {
-                clearEverything()
+                requestClearEverything()
             }
         }
-        .padding(10)
+        .padding(PortraitToolDockLayoutPolicy.innerPadding)
         .glassSurface(cornerRadius: 14)
         .simultaneousGesture(
             LongPressGesture(minimumDuration: 0.55).onEnded { _ in
@@ -1211,7 +1279,9 @@ struct FilmRoomView: View {
                     .minimumScaleFactor(0.7)
             }
             .frame(maxWidth: .infinity)
+            .frame(minHeight: Theme.Metrics.tileSize)
             .aspectRatio(1.0 / 1.05, contentMode: .fit)
+            .contentShape(Rectangle())
             .background(
                 dockBackground(selected: selected, tint: tint),
                 in: RoundedRectangle(cornerRadius: 10)
@@ -1763,6 +1833,47 @@ struct FilmRoomView: View {
         appState.activeShapes = []
     }
 
+    private func requestClearEverything() {
+        guard FilmRoomSafetyPolicy.requiresDiscardConfirmation(
+            annotationCount: annotations.annotations.count
+        ) else { return }
+        pendingDestructiveAction = .clearAll
+    }
+
+    private func requestVideoReplacement(_ action: PendingDestructiveAction) {
+        if FilmRoomSafetyPolicy.requiresDiscardConfirmation(
+            annotationCount: annotations.annotations.count
+        ) {
+            pendingDestructiveAction = action
+        } else {
+            performDestructiveAction(action)
+        }
+    }
+
+    private func performDestructiveAction(_ action: PendingDestructiveAction) {
+        pendingDestructiveAction = nil
+        switch action {
+        case .clearAll:
+            clearEverything()
+        case .replaceWithSample:
+            player.loadSampleVideo()
+            SessionStore.shared.setSampleVideo()
+            resetForNewVideo()
+            SessionStore.shared.save()
+        case .replaceWithVideo(let url):
+            let kept = SessionStore.shared.adopt(videoAt: url)
+            player.loadVideo(url: kept)
+            resetForNewVideo()
+            SessionStore.shared.save()
+        }
+    }
+
+    private func cancelDestructiveAction(_ action: PendingDestructiveAction) {
+        pendingDestructiveAction = nil
+        guard case .replaceWithVideo(let url) = action else { return }
+        try? FileManager.default.removeItem(at: url)
+    }
+
     // MARK: - Pencil / gesture action handler
 
     private func handle(_ action: PencilActionType) {
@@ -1783,7 +1894,7 @@ struct FilmRoomView: View {
         case .undo:
             performUndo()
         case .clear:
-            clearEverything()
+            requestClearEverything()
         case .playPause:
             player.togglePlayPause()
         case .stepForward:
@@ -1807,10 +1918,7 @@ struct FilmRoomView: View {
                 return
             }
             await MainActor.run {
-                let kept = SessionStore.shared.adopt(videoAt: video.url)
-                player.loadVideo(url: kept)
-                resetForNewVideo()
-                SessionStore.shared.save()
+                requestVideoReplacement(.replaceWithVideo(video.url))
             }
         } catch {
             await MainActor.run { importError = error.localizedDescription }
@@ -1822,10 +1930,7 @@ struct FilmRoomView: View {
         case .success(let url):
             do {
                 let local = try VideoImport.copyToTemp(url)
-                let kept = SessionStore.shared.adopt(videoAt: local)
-                player.loadVideo(url: kept)
-                resetForNewVideo()
-                SessionStore.shared.save()
+                requestVideoReplacement(.replaceWithVideo(local))
             } catch {
                 importError = error.localizedDescription
             }

@@ -80,6 +80,104 @@ final class PortraitToolDockLayoutPolicyTests: XCTestCase {
     }
 }
 
+final class TimelineInteractionPolicyTests: XCTestCase {
+    func testMovingMarkRangeClampsAtTimelineBoundsAndPreservesDuration() {
+        let movedEarlier = TimelineInteractionPolicy.movedRange(
+            start: 2,
+            end: 5,
+            by: -3,
+            maxTime: 10
+        )
+        XCTAssertEqual(movedEarlier.start, 0, accuracy: 0.0001)
+        XCTAssertEqual(movedEarlier.end, 3, accuracy: 0.0001)
+
+        let movedLater = TimelineInteractionPolicy.movedRange(
+            start: 2,
+            end: 5,
+            by: 10,
+            maxTime: 10
+        )
+        XCTAssertEqual(movedLater.start, 7, accuracy: 0.0001)
+        XCTAssertEqual(movedLater.end, 10, accuracy: 0.0001)
+    }
+
+    func testResizingMarkRangePreservesMinimumDurationAndTimelineBounds() {
+        let start = TimelineInteractionPolicy.adjustedStart(
+            start: 2,
+            end: 4,
+            by: 3
+        )
+        XCTAssertEqual(start, 3.9, accuracy: 0.0001)
+
+        let end = TimelineInteractionPolicy.adjustedEnd(
+            start: 2,
+            end: 4,
+            by: -3,
+            maxTime: 10
+        )
+        XCTAssertEqual(end, 2.1, accuracy: 0.0001)
+
+        let timelineEnd = TimelineInteractionPolicy.adjustedEnd(
+            start: 2,
+            end: 4,
+            by: 20,
+            maxTime: 10
+        )
+        XCTAssertEqual(timelineEnd, 10, accuracy: 0.0001)
+    }
+
+    func testPlaybackAdjustmentMovesByOnePercentAndClampsToVideo() {
+        XCTAssertEqual(
+            TimelineInteractionPolicy.adjustedPlaybackTime(
+                currentTime: 50,
+                duration: 100,
+                direction: .increment
+            ),
+            51,
+            accuracy: 0.0001
+        )
+        XCTAssertEqual(
+            TimelineInteractionPolicy.adjustedPlaybackTime(
+                currentTime: 0,
+                duration: 100,
+                direction: .decrement
+            ),
+            0,
+            accuracy: 0.0001
+        )
+        XCTAssertEqual(
+            TimelineInteractionPolicy.adjustedPlaybackTime(
+                currentTime: 99.5,
+                duration: 100,
+                direction: .increment
+            ),
+            100,
+            accuracy: 0.0001
+        )
+    }
+
+    func testPlaybackAccessibilityValueStatesPositionAndDuration() {
+        XCTAssertEqual(
+            TimelineInteractionPolicy.playbackAccessibilityValue(
+                currentTime: 65,
+                duration: 130
+            ),
+            "01:05 of 02:10"
+        )
+    }
+
+    func testMarkAccessibilityValueStatesRangeAndActiveStatus() {
+        XCTAssertEqual(
+            TimelineInteractionPolicy.markAccessibilityValue(
+                start: 1.5,
+                end: 4,
+                isActive: true
+            ),
+            "1.5 to 4.0 seconds, active"
+        )
+    }
+}
+
 final class VideoImportSecurityTests: XCTestCase {
     func testCopyToTempRejectsFilesOverPolicyLimit() throws {
         let source = try makeTemporaryVideo(bytes: Data(repeating: 0, count: 16))

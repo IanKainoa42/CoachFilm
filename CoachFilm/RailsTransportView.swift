@@ -11,17 +11,20 @@ struct RailsTransportView: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            AnnotationTimelineView(
-                store: annotations,
-                duration: max(viewModel.duration, 0.1),
-                currentTime: viewModel.currentTime,
-                onScrubStart: { viewModel.beginScrubbing() },
-                onScrubUpdate: { t in viewModel.seekSmoothly(to: t, precise: false) },
-                onScrubEnd: { t in
-                    viewModel.seekSmoothly(to: t, precise: true)
-                    viewModel.endScrubbing()
-                }
-            )
+            HStack(spacing: 8) {
+                TimelineTrackLabel(title: "MARKS")
+                AnnotationTimelineView(
+                    store: annotations,
+                    duration: max(viewModel.duration, 0.1),
+                    currentTime: viewModel.currentTime,
+                    onScrubStart: { viewModel.beginScrubbing() },
+                    onScrubUpdate: { t in viewModel.seekSmoothly(to: t, precise: false) },
+                    onScrubEnd: { t in
+                        viewModel.seekSmoothly(to: t, precise: true)
+                        viewModel.endScrubbing()
+                    }
+                )
+            }
             .padding(.horizontal, 4)
 
             HStack(spacing: 12) {
@@ -36,6 +39,8 @@ struct RailsTransportView: View {
                 outlineButton(systemName: "forward.frame.fill", label: "Step forward") {
                     viewModel.stepForward()
                 }
+
+                TimelineTrackLabel(title: "PLAYBACK")
 
                 Text(timeString(viewModel.currentTime))
                     .font(.system(size: 12, weight: .medium, design: .monospaced))

@@ -10,6 +10,8 @@ struct TransportControlsView: View {
     var body: some View {
         VStack(spacing: 12) {
             HStack(spacing: 12) {
+                TimelineTrackLabel(title: "PLAYBACK")
+
                 Text(timeString(viewModel.currentTime))
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.white.opacity(0.85))
@@ -24,6 +26,7 @@ struct TransportControlsView: View {
             }
 
             HStack(spacing: 12) {
+                TimelineTrackLabel(title: "MARKS")
                 Color.clear.frame(width: 56, height: 1)
                 AnnotationTimelineView(
                     store: annotations,

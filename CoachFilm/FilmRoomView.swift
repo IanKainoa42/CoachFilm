@@ -1395,24 +1395,29 @@ struct FilmRoomView: View {
     }
 
     private var portraitScrubStrip: some View {
-        VStack(spacing: 6) {
-            AnnotationTimelineView(
-                store: annotations,
-                duration: max(player.duration, 0.1),
-                currentTime: player.currentTime,
-                onScrubStart: { player.beginScrubbing() },
-                onScrubUpdate: { t in player.seekSmoothly(to: t, precise: false) },
-                onScrubEnd: { t in
-                    player.seekSmoothly(to: t, precise: true)
-                    player.endScrubbing()
-                }
-            )
-            ScrubberView(viewModel: player)
-                .frame(height: 18)
+        VStack(spacing: 4) {
+            HStack(spacing: 8) {
+                TimelineTrackLabel(title: "MARKS")
+                AnnotationTimelineView(
+                    store: annotations,
+                    duration: max(player.duration, 0.1),
+                    currentTime: player.currentTime,
+                    onScrubStart: { player.beginScrubbing() },
+                    onScrubUpdate: { t in player.seekSmoothly(to: t, precise: false) },
+                    onScrubEnd: { t in
+                        player.seekSmoothly(to: t, precise: true)
+                        player.endScrubbing()
+                    }
+                )
+            }
+            HStack(spacing: 8) {
+                TimelineTrackLabel(title: "PLAYBACK")
+                ScrubberView(viewModel: player)
+            }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .frame(height: 76)
+        .padding(.vertical, 6)
+        .frame(height: 88)
         .glassSurface(cornerRadius: 14)
     }
 

@@ -1,4 +1,79 @@
+import Foundation
 import SwiftUI
+
+enum TimelineAdjustment {
+    case increment
+    case decrement
+}
+
+enum TimelineInteractionPolicy {
+    static func movedRange(
+        start: Double,
+        end: Double,
+        by delta: Double,
+        maxTime: Double
+    ) -> (start: Double, end: Double) {
+        let duration = max(0.1, end - start)
+        let latestStart = max(0, maxTime - duration)
+        let movedStart = max(0, min(latestStart, start + delta))
+        return (movedStart, min(maxTime, movedStart + duration))
+    }
+
+    static func adjustedStart(start: Double, end: Double, by delta: Double) -> Double {
+        max(0, min(end - 0.1, start + delta))
+    }
+
+    static func adjustedEnd(
+        start: Double,
+        end: Double,
+        by delta: Double,
+        maxTime: Double
+    ) -> Double {
+        min(maxTime, max(start + 0.1, end + delta))
+    }
+
+    static func adjustmentStep(totalDuration: Double) -> Double {
+        max(0.1, min(1, totalDuration * 0.01))
+    }
+
+    static func adjustedPlaybackTime(
+        currentTime: Double,
+        duration: Double,
+        direction: TimelineAdjustment
+    ) -> Double {
+        let delta = adjustmentStep(totalDuration: duration)
+        let candidate = direction == .increment ? currentTime + delta : currentTime - delta
+        return max(0, min(duration, candidate))
+    }
+
+    static func playbackAccessibilityValue(currentTime: Double, duration: Double) -> String {
+        "\(timecode(currentTime)) of \(timecode(duration))"
+    }
+
+    static func markAccessibilityValue(start: Double, end: Double, isActive: Bool) -> String {
+        let status = isActive ? "active" : "inactive"
+        return String(format: "%.1f to %.1f seconds, %@", start, end, status)
+    }
+
+    private static func timecode(_ seconds: Double) -> String {
+        let total = Int(max(0, seconds).rounded(.down))
+        return String(format: "%02d:%02d", total / 60, total % 60)
+    }
+}
+
+struct TimelineTrackLabel: View {
+    let title: String
+
+    var body: some View {
+        Text(title)
+            .font(.system(size: 9, weight: .semibold, design: .monospaced))
+            .tracking(0.8)
+            .foregroundStyle(Theme.Palette.txtDim)
+            .lineLimit(1)
+            .frame(width: 64, alignment: .leading)
+            .accessibilityHidden(true)
+    }
+}
 
 struct AnnotationTimelineView: View {
     @ObservedObject var store: AnnotationStore
@@ -52,6 +127,8 @@ struct AnnotationTimelineView: View {
             .frame(height: height + 6)
         }
         .frame(height: height + 6)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Marks timeline")
     }
 
     private func progress() -> Double {
@@ -132,6 +209,74 @@ private struct AnnotationRibbon: View {
             }
             Text(timeRange())
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Mark")
+        .accessibilityValue(
+            TimelineInteractionPolicy.markAccessibilityValue(
+                start: annotation.startTime,
+                end: annotation.endTime,
+                isActive: isActive
+            )
+        )
+        .accessibilityHint("Swipe up or down to move. Use Actions to resize or delete.")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment:
+                move(by: accessibilityStep)
+            case .decrement:
+                move(by: -accessibilityStep)
+            @unknown default:
+                break
+            }
+        }
+        .accessibilityAction(named: Text("Start Earlier")) {
+            adjustStart(by: -accessibilityStep)
+        }
+        .accessibilityAction(named: Text("Start Later")) {
+            adjustStart(by: accessibilityStep)
+        }
+        .accessibilityAction(named: Text("End Earlier")) {
+            adjustEnd(by: -accessibilityStep)
+        }
+        .accessibilityAction(named: Text("End Later")) {
+            adjustEnd(by: accessibilityStep)
+        }
+        .accessibilityAction(named: Text("Delete Mark")) {
+            onDelete()
+        }
+    }
+
+    private var accessibilityStep: Double {
+        TimelineInteractionPolicy.adjustmentStep(totalDuration: totalDuration)
+    }
+
+    private func move(by delta: Double) {
+        let range = TimelineInteractionPolicy.movedRange(
+            start: annotation.startTime,
+            end: annotation.endTime,
+            by: delta,
+            maxTime: totalDuration
+        )
+        onResize(range.start, range.end)
+    }
+
+    private func adjustStart(by delta: Double) {
+        let start = TimelineInteractionPolicy.adjustedStart(
+            start: annotation.startTime,
+            end: annotation.endTime,
+            by: delta
+        )
+        onResize(start, annotation.endTime)
+    }
+
+    private func adjustEnd(by delta: Double) {
+        let end = TimelineInteractionPolicy.adjustedEnd(
+            start: annotation.startTime,
+            end: annotation.endTime,
+            by: delta,
+            maxTime: totalDuration
+        )
+        onResize(annotation.startTime, end)
     }
 
     private var dragGesture: some Gesture {

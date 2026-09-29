@@ -52,6 +52,34 @@ struct ScrubberView: View {
             }
         }
         .frame(height: 44)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Playback position")
+        .accessibilityValue(
+            TimelineInteractionPolicy.playbackAccessibilityValue(
+                currentTime: viewModel.currentTime,
+                duration: viewModel.duration
+            )
+        )
+        .accessibilityHint("Swipe up or down to seek.")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment:
+                adjustPlayback(.increment)
+            case .decrement:
+                adjustPlayback(.decrement)
+            @unknown default:
+                break
+            }
+        }
+    }
+
+    private func adjustPlayback(_ direction: TimelineAdjustment) {
+        let time = TimelineInteractionPolicy.adjustedPlaybackTime(
+            currentTime: viewModel.currentTime,
+            duration: viewModel.duration,
+            direction: direction
+        )
+        viewModel.seekSmoothly(to: time, precise: true)
     }
 
     private func clampedProgress() -> Double {

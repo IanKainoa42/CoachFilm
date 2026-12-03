@@ -22,12 +22,15 @@ struct ShapeCanvasView: UIViewRepresentable {
 
     func updateUIView(_ view: ShapeCanvas, context: Context) {
         context.coordinator.parent = self
-        view.color = color
         let toolChanged = view.activeTool != activeTool
+        // Redraw only when something the canvas draws has changed; this runs on
+        // every parent update, including each playback tick.
+        let needsRedraw = toolChanged || view.shapes != displayShapes || view.color != color
+        view.color = color
         view.activeTool = activeTool
         view.shapes = displayShapes
         if toolChanged { view.discardPending() }
-        view.setNeedsDisplay()
+        if needsRedraw { view.setNeedsDisplay() }
     }
 
     final class Coordinator: ShapeCanvasDelegate {

@@ -55,9 +55,18 @@ private struct RootView: View {
     /// The film room has no home list, so the announcement is a one-time sheet
     /// instead of a banner over the video. StuntScope 1.0 is free for a limited time.
     private func presentStuntScopePromoIfNeeded() {
-        guard hasSeenIntro, !showIntro, !dismissedStuntScopePromo else { return }
+        guard hasSeenIntro, !showIntro, !dismissedStuntScopePromo, StuntScopeFreePromo.isActive else { return }
         showStuntScopePromo = true
     }
+}
+
+/// The StuntScope "free right now" promo. Its last day is 31 December 2026 on the device's clock;
+/// from 1 January 2027 the announcement stops showing by itself, so a build that is never updated
+/// does not keep saying it after the subscription starts.
+private enum StuntScopeFreePromo {
+    static let end = DateComponents(calendar: Calendar(identifier: .gregorian), timeZone: .current,
+                                    year: 2027, month: 1, day: 1).date ?? .distantPast
+    static var isActive: Bool { Date() < end }
 }
 
 private struct StuntScopePromoSheet: View {

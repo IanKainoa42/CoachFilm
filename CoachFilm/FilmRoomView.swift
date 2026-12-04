@@ -453,7 +453,10 @@ struct FilmRoomView: View {
                         allHideableTools: Self.hideableTools,
                         overflowToolIDs: overflowToolIDs,
                         onTapOverflowTool: { promoteOverflowTool($0) },
-                        onDragHiddenTool: { id, pt in startDragFromDrawer(id: id, at: pt) }
+                        onDragHiddenTool: { id, pt in startDragFromDrawer(id: id, at: pt) },
+                        onDropHiddenTool: { id in
+                            if activeDrag?.id == id, activeDrag?.fromRail == nil { commitDrag() }
+                        }
                     )
                     .transition(.move(edge: .trailing))
                 }
@@ -498,6 +501,11 @@ struct FilmRoomView: View {
             }
         )
         .animation(.easeInOut(duration: 0.25), value: appState.isCustomizing)
+        // A drag whose gesture was cancelled never reaches its end handler;
+        // leaving customize mode must not leave its floating tile behind.
+        .onChange(of: appState.isCustomizing) { _, customizing in
+            if !customizing { activeDrag = nil }
+        }
     }
 
     private func floatingDragTile(id: String, at pt: CGPoint) -> some View {
@@ -1581,11 +1589,21 @@ struct FilmRoomView: View {
         return 0
     }
 
+    /// Called for every move of a drawer tile's drag: starts the drag on the
+    /// first call and follows the finger on the rest. The drawer's `onEnded`
+    /// commits it (see `onDropHiddenTool`).
     private func startDragFromDrawer(id: String, at pt: CGPoint) {
-        guard activeDrag == nil else { return }
+        // A rail tile's own drag is in progress: leave it alone.
+        if let drag = activeDrag, drag.fromRail != nil { return }
         let (rail, idx) = computeTarget(pt: pt)
-        activeDrag = RailDrag(id: id, fromRail: nil, globalLocation: pt,
-                              targetRail: rail, targetIndex: idx)
+        if activeDrag?.id == id {
+            activeDrag?.globalLocation = pt
+            activeDrag?.targetRail = rail
+            activeDrag?.targetIndex = idx
+        } else {
+            activeDrag = RailDrag(id: id, fromRail: nil, globalLocation: pt,
+                                  targetRail: rail, targetIndex: idx)
+        }
     }
 
     private func commitDrag() {

@@ -6,6 +6,7 @@ struct CustomizeDrawerView: View {
     var overflowToolIDs: Set<String> = []
     var onTapOverflowTool: ((String) -> Void)? = nil
     var onDragHiddenTool: ((String, CGPoint) -> Void)? = nil
+    var onDropHiddenTool: ((String) -> Void)? = nil
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
@@ -97,6 +98,9 @@ struct CustomizeDrawerView: View {
             DragGesture(minimumDistance: 8, coordinateSpace: .named("filmRoom"))
                 .onChanged { value in
                     onDragHiddenTool?(tool.id, value.location)
+                }
+                .onEnded { _ in
+                    onDropHiddenTool?(tool.id)
                 }
         )
     }

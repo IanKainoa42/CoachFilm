@@ -129,7 +129,10 @@ final class PlayerViewModel: ObservableObject {
     func endScrubbing() {
         guard isScrubbing else { return }
         isScrubbing = false
-        if wasPlayingBeforeScrub { player.play() }
+        if wasPlayingBeforeScrub {
+            player.play()
+            player.rate = speed
+        }
         wasPlayingBeforeScrub = false
     }
 

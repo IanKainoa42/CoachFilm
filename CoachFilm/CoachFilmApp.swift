@@ -15,9 +15,9 @@ struct CoachFilmApp: App {
 /// Hosts the FilmRoom and presents the first-launch onboarding intro over it.
 private struct RootView: View {
     @AppStorage("hasSeenIntro") private var hasSeenIntro = false
-    @AppStorage("dismissedStuntScopeFreePromo") private var dismissedStuntScopePromo = false
+    @AppStorage("dismissedStuntScopeFreePromo") private var dismissedStuntScopeDiscoveryPromo = false
     @State private var showIntro = false
-    @State private var showStuntScopePromo = false
+    @State private var showStuntScopeDiscoveryPromo = false
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -37,59 +37,47 @@ private struct RootView: View {
                 }
                 .interactiveDismissDisabled()
             }
-            .sheet(isPresented: $showStuntScopePromo, onDismiss: { dismissedStuntScopePromo = true }) {
-                StuntScopePromoSheet()
+            .sheet(isPresented: $showStuntScopeDiscoveryPromo, onDismiss: { dismissedStuntScopeDiscoveryPromo = true }) {
+                StuntScopeDiscoveryPromoSheet()
             }
             .onAppear {
                 #if DEBUG
                 if CommandLine.arguments.contains("-ResetIntro") { hasSeenIntro = false }
                 #endif
                 if !hasSeenIntro { showIntro = true }
-                presentStuntScopePromoIfNeeded()
+                presentStuntScopeDiscoveryPromoIfNeeded()
             }
             .onChange(of: showIntro) { _, showing in
-                if !showing { presentStuntScopePromoIfNeeded() }
+                if !showing { presentStuntScopeDiscoveryPromoIfNeeded() }
             }
     }
 
-    /// The film room has no home list, so the announcement is a one-time sheet
-    /// instead of a banner over the video. StuntScope 1.0 is free for a limited time.
-    private func presentStuntScopePromoIfNeeded() {
-        guard hasSeenIntro, !showIntro, !dismissedStuntScopePromo, StuntScopeFreePromo.isActive else { return }
-        showStuntScopePromo = true
+    /// One-time sheet after onboarding. Evergreen copy — Help and the import menu always list coaching tools.
+    private func presentStuntScopeDiscoveryPromoIfNeeded() {
+        guard hasSeenIntro, !showIntro, !dismissedStuntScopeDiscoveryPromo else { return }
+        showStuntScopeDiscoveryPromo = true
     }
 }
 
-/// The StuntScope "free right now" promo. Its last day is 31 December 2026 on the device's clock;
-/// from 1 January 2027 the announcement stops showing by itself, so a build that is never updated
-/// does not keep saying it after the subscription starts.
-private enum StuntScopeFreePromo {
-    static let end = DateComponents(calendar: Calendar(identifier: .gregorian), timeZone: .current,
-                                    year: 2027, month: 1, day: 1).date ?? .distantPast
-    static var isActive: Bool { Date() < end }
-}
-
-private struct StuntScopePromoSheet: View {
+/// One-time StuntScope introduction. Permanent discovery lives in Help and More Coaching Tools.
+private struct StuntScopeDiscoveryPromoSheet: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
-
-    private static let storeURL = URL(string: "https://apps.apple.com/app/id6823235453")!
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("StuntScope is free right now")
+            Text("Meet StuntScope")
                 .font(.title2.weight(.semibold))
-            Text("Record a stunt or tumbling pass. The replay opens the moment you stop. Version 1.0 costs nothing — a subscription comes later.")
+            Text("Record a stunt or tumbling pass and replay the moment you stop — a companion app for quick video review, like Vid-e-Note.")
                 .foregroundStyle(.secondary)
             Button {
-                openURL(Self.storeURL)
+                IanRichardsonApps.open(IanRichardsonApps.stuntScope)
             } label: {
-                Text("Get StuntScope")
+                Text("View on the App Store")
                     .font(.headline)
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
-            .accessibilityLabel("Get StuntScope. Opens the App Store.")
+            .accessibilityLabel("View StuntScope on the App Store.")
             Button("Not now") { dismiss() }
                 .frame(maxWidth: .infinity)
         }

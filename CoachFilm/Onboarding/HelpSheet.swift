@@ -3,7 +3,6 @@ import SwiftUI
 struct HelpSheet: View {
     @ObservedObject var onboarding: OnboardingController
     @Environment(\.dismiss) private var dismiss
-
     var body: some View {
         NavigationStack {
             List {
@@ -64,6 +63,8 @@ struct HelpSheet: View {
                         detail: "Share the original or burn your annotations into an MP4."
                     )
                 }
+
+                MoreCoachingToolsHelpSection()
             }
             .listStyle(.insetGrouped)
             .navigationTitle("Help & Gestures")

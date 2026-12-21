@@ -103,6 +103,7 @@ struct FilmRoomView: View {
     @State private var showFileImporter = false
     @State private var showSettingsSheet = false
     @State private var showHelpSheet = false
+    @State private var showMoreCoachingToolsSheet = false
     @State private var coachAnchors: [String: CGRect] = [:]
     @State private var hasFiredDrawToggleHint = false
     @State private var importError: String?
@@ -277,6 +278,9 @@ struct FilmRoomView: View {
         }
         .sheet(isPresented: $showHelpSheet) {
             HelpSheet(onboarding: onboarding)
+        }
+        .sheet(isPresented: $showMoreCoachingToolsSheet) {
+            MoreCoachingToolsSheet()
         }
         .onChange(of: player.currentTime) { _, time in
             if inputStartTime != nil { return }
@@ -693,6 +697,9 @@ struct FilmRoomView: View {
             Button { showHelpSheet = true } label: {
                 Label("Help & Gestures", systemImage: "questionmark.circle")
             }
+            Button { showMoreCoachingToolsSheet = true } label: {
+                Label("More Coaching Tools", systemImage: "square.grid.2x2")
+            }
         } label: {
             Image(systemName: "square.and.arrow.down")
                 .font(.system(size: 19, weight: .semibold))
@@ -1087,6 +1094,9 @@ struct FilmRoomView: View {
             Divider()
             Button { showHelpSheet = true } label: {
                 Label("Help & Gestures", systemImage: "questionmark.circle")
+            }
+            Button { showMoreCoachingToolsSheet = true } label: {
+                Label("More Coaching Tools", systemImage: "square.grid.2x2")
             }
         } label: {
             chromeIcon("square.and.arrow.down")
